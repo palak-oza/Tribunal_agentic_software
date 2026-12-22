@@ -99,6 +99,7 @@ def create_app(
             "total": row["total"],
             "model": row["model"],
             "seconds": result.get("seconds"),
+            "usage": result.get("usage"),
             "failure": result.get("failure"),
             "arguments": result.get("arguments") if complete else None,
             "verdicts": result.get("verdicts") if complete else None,
@@ -108,6 +109,10 @@ def create_app(
     def get_record(run_id: str) -> dict[str, Any]:
         """The full record for audit: charge sheet, every prompt, raw response and error (S9)."""
         return _row(run_id)
+
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
 
     @app.get("/")
     def index() -> FileResponse:

@@ -1,6 +1,6 @@
 # The Tribunal — Specification v1
 
-Case TRB-JS-001 · version 1 · 22 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (OpenCode)
+Case TRB-JS-001 · version 1.2 · 22 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (Claude, directed by Palak; see `docs/audit/`)
 
 This specification is a hypothesis. It is revised after every build turn; each revision is listed in
 §9 and explained in `docs/audit/`. Framing: `docs/framing.md`. Case material: `case/TRB-JS-001/`.
@@ -40,7 +40,7 @@ Each criterion can be checked by someone who did not build the system. The test 
 | S6 | A judge output is accepted only if `verdict` is exactly `JUSTIFIED` or `NOT JUSTIFIED`, and it has `main_principle`, at least 2 `reasons`, `strongest_objection` with `answer`, and `doubt`. | `tests/test_formats.py` |
 | S7 | If any agent's output is still invalid after 1 retry, or a model call errors or times out, the run's status is `failed`, the failing agent and reason are shown, and **no verdict panel is shown for that run**. No verdict value is ever filled in by the code. | `tests/test_workflow.py`, `tests/test_api.py` |
 | S8 | The result page shows the 3 verdicts side by side, each with its judge's name, principle, reasons, objection and doubt. Nowhere does the page or the API compute or show a count, majority, score or combined verdict. | `tests/test_api.py` (API); visual check in audit |
-| S9 | Every run is stored with its charge sheet, model id, each prompt, each raw response, each parsed output, timings and status, and can be fetched again with `GET /api/runs/{id}`. | `tests/test_api.py` |
+| S9 | Every run is stored with its charge sheet, model id, each prompt, each raw response, each parsed output, token usage, timings and status, and can be fetched again with `GET /api/runs/{id}`. | `tests/test_api.py`, `tests/test_workflow.py` |
 | S10 | The OpenRouter key is read from the environment only and never appears in the repository, logs or API responses. | `tests/test_api.py`; `git grep` in audit |
 
 ## 3. Architectural guidance
@@ -78,7 +78,8 @@ docs/              framing, this spec, lessons learned, audit trail, session pla
 3. If all 4 are valid, run the 3 judges concurrently. Each gets: system = evidence rules + judge profile +
    judge format; user = charge sheet + the 4 arguments, labelled by advocate and side.
 4. Run status is `complete` only if all 7 outputs are valid; otherwise `failed`.
-5. Malformed output gets 1 retry carrying the validation error. A provider error or timeout is not retried.
+5. Malformed output gets 1 retry carrying the validation error. HTTP 429, 502 and 503 get 1 retry after a short pause inside the client; any other provider error, and a timeout, is not retried.
+6. Each request asks for JSON output (`response_format`, switch off with `TRIBUNAL_JSON_MODE=0` for a model that refuses it) and caps the answer at `TRIBUNAL_MAX_TOKENS` (default 1500).
 
 **Output format.** Agents answer with a single JSON object (keys in §4.2, §4.3). The format is stated at the head
 and at the foot of the system prompt. A response wrapped in a ```json fence is accepted; any other extra text is not.
@@ -177,7 +178,7 @@ Failed: shown as a failure (§S7), in words a stranger understands, never as a b
 
 - Which model backs the agents (configurable; to be locked only after real runs show which follows the format).
 - Whether advocates and judges use different models.
-- Deployment host (decided before the final; candidates: Render, Railway, Fly.io).
+- ~~Deployment host~~ Decided in turn 4: Render free web service (`render.yaml`). Known limit: its disk is wiped on restart, so stored runs last until the next restart or deploy.
 
 ## 9. Revision log
 
@@ -185,3 +186,4 @@ Failed: shown as a failure (§S7), in words a stranger understands, never as a b
 |---|---|---|---|
 | v1 | 22 Dec 2026 | First version | Checkpoint |
 | v1.1 | 22 Dec 2026 | §3: the 1 retry applies only to malformed output; provider errors and timeouts fail at once | Turn 2: retrying a failing provider only delays a failure the user must see |
+| v1.2 | 22 Dec 2026 | §3: 1 retry after a pause for HTTP 429/502/503; JSON mode; token cap; S9 records token usage; §8 host decided (Render) | Turn 4: 7 concurrent calls can hit a rate limit that clears in seconds; cost per run must be visible (module 9) |

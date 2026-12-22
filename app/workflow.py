@@ -46,8 +46,18 @@ class RunResult:
     calls: list[AgentCall]
     seconds: float
 
+    @property
+    def usage(self) -> dict[str, int]:
+        total: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        for call in self.calls:
+            for attempt in call.attempts:
+                for key, value in (attempt.get("usage") or {}).items():
+                    total[key] = total.get(key, 0) + value
+        return total
+
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        d["usage"] = self.usage
         return d
 
 
@@ -61,18 +71,19 @@ async def _call_agent(
     user = call.user
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            raw = await client.complete(call.system, user)
+            completion = await client.complete(call.system, user)
         except LLMError as exc:
-            call.attempts.append({"n": attempt, "user": user, "raw": None, "error": str(exc)})
+            call.attempts.append({"n": attempt, "user": user, "raw": None, "usage": {}, "error": str(exc)})
             call.error = str(exc)
             break
+        raw = completion.text
         try:
             call.output = validate(raw, call.agent_name)
-            call.attempts.append({"n": attempt, "user": user, "raw": raw, "error": None})
+            call.attempts.append({"n": attempt, "user": user, "raw": raw, "usage": completion.usage, "error": None})
             call.error = None
             break
         except FormatError as exc:
-            call.attempts.append({"n": attempt, "user": user, "raw": raw, "error": str(exc)})
+            call.attempts.append({"n": attempt, "user": user, "raw": raw, "usage": completion.usage, "error": str(exc)})
             call.error = f"Malformed output: {exc}"
             user = prompts.retry_message(call.user, raw, str(exc))
     call.seconds = round(time.perf_counter() - started, 2)

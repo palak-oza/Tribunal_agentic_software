@@ -5,6 +5,7 @@ was justified in killing Daenerys Targaryen (case **TRB-JS-001**, HBO's *Game of
 separate, reasoned verdicts. **The verdicts are never combined. The final judgment stays with the user.**
 
 Course project for *Agentic Software Engineering* (Plaksha University, MSAI 2026/27), built by directing a coding agent.
+Which agent did each turn, and how each was verified, is recorded in `docs/audit/`.
 
 ## How it works
 
@@ -30,7 +31,12 @@ uvicorn app.main:app --reload
 Open http://127.0.0.1:8000 and press **Convene the tribunal**. A run makes 7 model calls and takes about a minute.
 
 Settings (in `.env`): `OPENROUTER_API_KEY` (required), `TRIBUNAL_MODEL` (any OpenRouter model id, default
-`openai/gpt-4o-mini`), `TRIBUNAL_TIMEOUT` (seconds per call, default 90), `TRIBUNAL_DB` (SQLite path, default `data/tribunal.sqlite3`).
+`openai/gpt-4o-mini`), `TRIBUNAL_TIMEOUT` (seconds per call, default 90), `TRIBUNAL_MAX_TOKENS` (default 1500),
+`TRIBUNAL_JSON_MODE` (default 1), `TRIBUNAL_DB` (SQLite path, default `data/tribunal.sqlite3`).
+
+## Deploy
+
+The app deploys as a free Render web service from `render.yaml`. Step by step: `docs/deploy.md`.
 
 ## Run the tests
 
@@ -47,7 +53,8 @@ The tests never call the network; they use a scripted fake model that records ev
 | GET | `/api/case` | Default charge sheet, question and panel |
 | POST | `/api/runs` | Body `{"charge_sheet": "..."}`. 202 `{id}`, or 422 `{errors}` naming each missing field |
 | GET | `/api/runs/{id}` | Status and progress; arguments and verdicts only when `complete`; `failure` when `failed` |
-| GET | `/api/runs/{id}/record` | Full record for audit: every prompt, raw response and error |
+| GET | `/api/runs/{id}/record` | Full record for audit: every prompt, raw response, token usage and error |
+| GET | `/healthz` | Health check for the host |
 
 ## Repository map — the audit trail
 
@@ -64,4 +71,5 @@ The tests never call the network; they use a scripted fake model that records ev
 ## Status
 
 Checkpoint (22 Dec 2026): specification, context file and the first build turns (validators, workflow, API and
-interface), 56 tests passing. Next: real runs on OpenRouter to choose a model, then deployment (final, 24 Dec 2026).
+interface). Turn 4: hardened against real provider failures, token usage recorded, deploy config; 79 tests passing.
+Next: deploy, real runs on OpenRouter, final verification (final, 24 Dec 2026).

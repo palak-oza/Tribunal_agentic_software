@@ -127,3 +127,11 @@ def test_interface_page_is_served_and_has_no_combined_verdict():
     assert "The judgment is yours" in html
     for forbidden in ("majority", "consensus", "tally", "2 of 3"):
         assert forbidden not in html.lower()
+
+
+def test_health_check_and_usage_in_protocol():
+    c, _ = make()
+    assert c.get("/healthz").json() == {"status": "ok"}
+    sheet = c.get("/api/case").json()["charge_sheet"]
+    run = c.get(f"/api/runs/{submit(c, sheet).json()['id']}").json()
+    assert run["usage"]["total_tokens"] == 7 * 150

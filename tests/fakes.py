@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 
-from app.llm import LLMError
+from app.llm import Completion, LLMError
 from tests.conftest import advocate_json, judge_json
 
 
@@ -34,8 +34,9 @@ class FakeClient:
             item = queue.pop(0)
             if isinstance(item, Exception):
                 raise item
-            return item
-        return advocate_json(name) if role == "advocate" else judge_json(name, "NOT JUSTIFIED" if name == "Judge B" else "JUSTIFIED")
+            return Completion(item, {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150})
+        text = advocate_json(name) if role == "advocate" else judge_json(name, "NOT JUSTIFIED" if name == "Judge B" else "JUSTIFIED")
+        return Completion(text, {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150})
 
 
 def timeout():

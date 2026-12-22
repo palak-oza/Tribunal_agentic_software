@@ -1,0 +1,20 @@
+# Render Blueprint for the Tribunal (free web service).
+# The API key is NOT here: Render asks for it when the Blueprint is created (sync: false).
+services:
+  - type: web
+    name: tribunal
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: TRIBUNAL_MODEL
+        value: openai/gpt-4o-mini
+      - key: TRIBUNAL_DB
+        value: /tmp/tribunal.sqlite3

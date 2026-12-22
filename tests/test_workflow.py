@@ -148,3 +148,12 @@ def test_advocates_run_concurrently(panel):
     run(panel, client)
     # 2 stages of 0.2s each when concurrent; 7 * 0.2 = 1.4s if sequential
     assert time.perf_counter() - t < 0.9
+
+
+# ---- S9: cost recorded
+
+def test_run_records_token_usage_per_attempt_and_in_total(panel):
+    client = FakeClient({"Judge A": ["Verdict: JUSTIFIED", judge_json("Judge A")]})
+    result = run(panel, client)
+    assert result.usage["total_tokens"] == 8 * 150  # 7 calls + 1 retry
+    assert all("usage" in a for c in result.calls for a in c.attempts)

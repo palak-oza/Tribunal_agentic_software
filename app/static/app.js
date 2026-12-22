@@ -127,7 +127,8 @@ function showProtocol(run) {
     }
     abox.append(group);
   }
-  $("run-meta").textContent = `Run ${run.id} · model ${run.model} · ${run.seconds}s`;
+  const tokens = run.usage && run.usage.total_tokens ? ` · ${run.usage.total_tokens} tokens` : "";
+  $("run-meta").textContent = `Run ${run.id} · model ${run.model} · ${run.seconds}s${tokens}`;
   show("protocol");
   $("protocol").scrollIntoView({ behavior: "smooth", block: "start" });
   $("convene").disabled = false;
