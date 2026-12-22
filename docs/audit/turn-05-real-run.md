@@ -39,13 +39,16 @@ Whole run: 12.74 s, 19,230 tokens, status `complete`.
 - Cost: 19,230 tokens per run on gpt-4o-mini.
 
 ## Not verified by this run
-- Human reading of the content (the manual review member of the verification family): do the reasons cite facts from
-  the charge sheet, does each advocate concede what its profile says it must admit, and does no judge claim to be Kant,
-  Mill or Arendt? To be done by Palak on this run and noted here.
-- Failure paths with a real provider: covered by the mock-transport tests in turn 4, not seen live.
-- One run shows the system works; it does not show how often the format holds. Repeat runs on the deployed app (turn 5b).
-- Deployment.
-
+- ## Manual review (Palak, 23 Dec 2026)
+- Format: all 7 outputs complete and in the required shape.
+- Evidence: reasons cite charge-sheet facts; nothing from the novels, interviews or criminal law. No judge claims to be the thinker.
+- Judge A applies its profile (lawful authority, no public process, alternatives untried).
+- Fault 1: Judges B and C copy the defence. Their second reason and their strongest objection repeat Jon Snow's argument almost word for word.
+- Fault 2: Judge C does not use its lens (power vs violence, plurality, personal responsibility); its principle is a harm-counting one.
+- Fault 3: Judge B calls the threat "imminent" as a fact, against the charge sheet, and does not weigh the harms the killing itself could cause.
+- Fault 4: advocates skip "must admit" points: Tyrion his own responsibility, Grey Worm the executed prisoners; Daenerys uses past liberation against the tyrant charge, which her profile forbids.
+- Fault 5: predictions are stated as facts ("uncontestable", "no choice") instead of labelled as guesses.
+- Conclusion: the code passes every check; the agents' reasoning does not yet meet the profiles. The validators check shape, not content, so only a human reading caught this.
 ## Decision
 SPEC §8 "which model": keep `openai/gpt-4o-mini` for now. It followed the format on all 7 calls at low cost. It will be
 locked only after the repeat runs in turn 5b.
