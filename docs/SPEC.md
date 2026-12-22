@@ -78,6 +78,7 @@ docs/              framing, this spec, lessons learned, audit trail, session pla
 3. If all 4 are valid, run the 3 judges concurrently. Each gets: system = evidence rules + judge profile +
    judge format; user = charge sheet + the 4 arguments, labelled by advocate and side.
 4. Run status is `complete` only if all 7 outputs are valid; otherwise `failed`.
+5. Malformed output gets 1 retry carrying the validation error. A provider error or timeout is not retried.
 
 **Output format.** Agents answer with a single JSON object (keys in §4.2, §4.3). The format is stated at the head
 and at the foot of the system prompt. A response wrapped in a ```json fence is accepted; any other extra text is not.
@@ -183,3 +184,4 @@ Failed: shown as a failure (§S7), in words a stranger understands, never as a b
 | Version | Date | Change | Why |
 |---|---|---|---|
 | v1 | 22 Dec 2026 | First version | Checkpoint |
+| v1.1 | 22 Dec 2026 | §3: the 1 retry applies only to malformed output; provider errors and timeouts fail at once | Turn 2: retrying a failing provider only delays a failure the user must see |

@@ -1,0 +1,42 @@
+"""A scripted LLM client. It records every prompt actually sent, so tests can
+check isolation against the real prompt text (lessons-learned #2)."""
+from __future__ import annotations
+
+import asyncio
+import re
+
+from app.llm import LLMError
+from tests.conftest import advocate_json, judge_json
+
+
+class FakeClient:
+    model = "fake/scripted"
+
+    def __init__(self, script=None, delay: float = 0.0):
+        # script: {agent_name: [response_or_exception, ...]} consumed in order
+        self.script = {k: list(v) for k, v in (script or {}).items()}
+        self.sent: list[dict] = []
+        self.delay = delay
+
+    @staticmethod
+    def _agent_name(system: str) -> tuple[str, str]:
+        m = re.search(r'Set "(advocate|judge)" to "([^"]+)"', system)
+        assert m, "every system prompt must name its agent"
+        return m.group(1), m.group(2)
+
+    async def complete(self, system: str, user: str) -> str:
+        role, name = self._agent_name(system)
+        self.sent.append({"role": role, "name": name, "system": system, "user": user})
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        queue = self.script.get(name)
+        if queue:
+            item = queue.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return item
+        return advocate_json(name) if role == "advocate" else judge_json(name, "NOT JUSTIFIED" if name == "Judge B" else "JUSTIFIED")
+
+
+def timeout():
+    return LLMError("The model did not answer within 90 seconds")
