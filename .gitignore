@@ -1,0 +1,11 @@
+# secrets: never commit a key (module 12)
+.env
+*.env.local
+# runtime data
+data/
+*.sqlite3
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
