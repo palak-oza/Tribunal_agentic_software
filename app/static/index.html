@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Tribunal · TRB-JS-001</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <p class="case-id" id="case-id">Case TRB-JS-001</p>
+    <h1>The Tribunal</h1>
+    <p class="question" id="question">Loading the case…</p>
+  </header>
+
+  <main>
+    <section id="submit" aria-labelledby="submit-h">
+      <h2 id="submit-h">Charge sheet</h2>
+      <p class="hint">Edit the charge sheet if you wish. Keep one <code>## Field</code> heading per field.</p>
+      <textarea id="sheet" rows="16" spellcheck="false" aria-describedby="sheet-errors"></textarea>
+      <ul id="sheet-errors" class="errors" hidden></ul>
+      <button id="convene" type="button">Convene the tribunal</button>
+      <p class="hint">4 advocates argue, then 3 judges rule, each alone. A run takes about a minute.</p>
+    </section>
+
+    <section id="progress" hidden aria-live="polite">
+      <p id="progress-text"></p>
+    </section>
+
+    <section id="failure" class="failure" hidden role="alert">
+      <h2>The run failed. No verdicts were produced.</h2>
+      <p id="failure-text"></p>
+      <button id="retry" type="button">Run again</button>
+    </section>
+
+    <section id="protocol" hidden>
+      <h2>Verdicts</h2>
+      <div id="verdicts" class="verdicts"></div>
+      <p class="yours">The tribunal does not combine these verdicts. The judgment is yours.</p>
+      <h2>Arguments</h2>
+      <div id="arguments" class="arguments"></div>
+      <p class="run-meta" id="run-meta"></p>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

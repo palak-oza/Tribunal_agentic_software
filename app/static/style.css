@@ -1,0 +1,31 @@
+:root { --ink: #1d1d1f; --muted: #5f6368; --line: #d9d9de; --fail: #a4161a; --bg: #fafafa; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+header, main { max-width: 1100px; margin: 0 auto; padding: 1rem 1.25rem; }
+header { border-bottom: 1px solid var(--line); }
+h1 { margin: 0.2rem 0; font-size: 1.8rem; }
+.case-id { margin: 0; color: var(--muted); font-size: 0.85rem; letter-spacing: 0.04em; }
+.question { font-size: 1.15rem; max-width: 70ch; }
+h2 { margin-top: 2rem; font-size: 1.25rem; }
+h4 { margin: 0.8rem 0 0.2rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+textarea { width: 100%; font: 13px/1.45 ui-monospace, Menlo, monospace; padding: 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
+button { font: inherit; padding: 0.6rem 1.2rem; border: 0; border-radius: 6px; background: var(--ink); color: #fff; cursor: pointer; margin-top: 0.5rem; }
+button:disabled { opacity: 0.5; cursor: wait; }
+.hint { color: var(--muted); font-size: 0.9rem; }
+.errors { color: var(--fail); }
+.failure { border: 2px solid var(--fail); border-radius: 8px; padding: 1rem 1.25rem; margin-top: 2rem; background: #fff; }
+.failure h2 { color: var(--fail); margin-top: 0; }
+.verdicts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.verdict, .argument { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
+.verdict h3 { margin: 0; }
+.lens { margin: 0; color: var(--muted); }
+.verdict-word { font-size: 1.3rem; font-weight: 700; margin: 0.6rem 0; }
+.yours { font-weight: 600; margin-top: 1rem; }
+.arguments { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.side { display: grid; gap: 1rem; align-content: start; }
+.side h3 { margin: 0; }
+.position { font-weight: 600; }
+.facts { color: var(--muted); }
+.answer { font-style: italic; }
+.run-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2rem; }
+@media (max-width: 800px) { .verdicts, .arguments { grid-template-columns: 1fr; } }
