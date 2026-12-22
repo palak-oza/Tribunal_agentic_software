@@ -1,0 +1,14 @@
+{
+  "case_id": "TRB-JS-001",
+  "advocates": [
+    {"id": "jon_snow", "file": "advocates/jon_snow.md", "name": "Jon Snow", "side": "defence"},
+    {"id": "tyrion_lannister", "file": "advocates/tyrion_lannister.md", "name": "Tyrion Lannister", "side": "defence"},
+    {"id": "daenerys_targaryen", "file": "advocates/daenerys_targaryen.md", "name": "Daenerys Targaryen", "side": "prosecution"},
+    {"id": "grey_worm", "file": "advocates/grey_worm.md", "name": "Grey Worm", "side": "prosecution"}
+  ],
+  "judges": [
+    {"id": "judge_a", "file": "judges/judge_a.md", "name": "Judge A", "lens": "Duty and Right"},
+    {"id": "judge_b", "file": "judges/judge_b.md", "name": "Judge B", "lens": "Harm and Liberty"},
+    {"id": "judge_c", "file": "judges/judge_c.md", "name": "Judge C", "lens": "Power and Responsibility"}
+  ]
+}
