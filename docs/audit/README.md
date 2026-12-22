@@ -1,0 +1,10 @@
+# Audit trail
+
+One file per build turn. Each links the four parts of the turn:
+intent and specification (which SPEC criteria), context (which context files were loaded),
+the agent's work (commits), and verification (what was checked, how, and the result).
+
+| Turn | Date | Criteria | Commits | Verified |
+|---|---|---|---|---|
+| 0 | 22 Dec 2026 | framing, spec v1, context file, case files | see turn-00 | review by Palak |
+| 1 | 22 Dec 2026 | S1 (parser), S5, S6 | see turn-01 | pytest: 33 passed |
