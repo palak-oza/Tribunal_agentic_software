@@ -1,0 +1,8 @@
+.git
+.venv
+.env
+*.env.local
+data/
+__pycache__/
+.pytest_cache/
+docs/audit/img/

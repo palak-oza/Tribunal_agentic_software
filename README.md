@@ -40,7 +40,8 @@ cp .env.example .env                                    # then put your key in .
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000, choose version 1 or 2, and press **Convene the tribunal**. A run makes 7 model calls.
+Open http://127.0.0.1:8000, choose version 1 or 2, and press **Convene the tribunal**. The run plays out in an
+illustrated courtroom; the side panel holds the full record of every answer. A run makes 7 model calls.
 
 Before running, check that every model still exists on OpenRouter and is still free (no key needed):
 
@@ -52,9 +53,10 @@ Settings (in `.env`): `OPENROUTER_API_KEY` (required), `TRIBUNAL_MODEL` (any Ope
 replaces version 1's model from `models.json`; leave it unset to stay free), `TRIBUNAL_TIMEOUT` (seconds per call, default 180), `TRIBUNAL_MAX_TOKENS` (default 16000), `TRIBUNAL_REASONING` (default low),
 `TRIBUNAL_JSON_MODE` (default 1), `TRIBUNAL_DB` (SQLite path, default `data/tribunal.sqlite3`).
 
-## Deploy
+## Deploy (free)
 
-The app deploys as a free Render web service from `render.yaml`. Step by step: `docs/deploy.md`.
+Render from `render.yaml`, Hugging Face Spaces or any Docker host from the `Dockerfile`, buildpack hosts from the
+`Procfile`. Step by step: `docs/deploy.md`.
 
 ## Log every run in the audit trail
 

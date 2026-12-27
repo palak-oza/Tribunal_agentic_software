@@ -4,10 +4,12 @@ Every run of the Tribunal kept in the local database, written by `python -m app.
 Each run's full record (charge sheet, every prompt, raw answer, error, tokens and timing) is in its JSON file.
 The verdicts column lists each judge's own verdict; the Tribunal never combines them.
 
-11 runs: 2 complete, 9 failed.
+13 runs: 2 complete, 11 failed.
 
 | Run | When (UTC) | Version | Status | Models | Seconds | Tokens | Verdicts (each judge alone) | Failure or warnings |
 |---|---|---|---|---|---|---|---|---|
+| [a0742201eccc](run-a0742201eccc.json) | 2026-12-27T14:40:52+00:00 | 1 | failed | nvidia/nemotron-3.5-super-vl:free | 340.77 | 74106 |  | judges · Judge C: The model provider is rate-limiting requests (HTTP 429) — OpenRouter says: Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/set… |
+| [cae4697eb3a8](run-cae4697eb3a8.json) | 2026-12-27T12:27:34+00:00 | 2 | failed | jon_snow: nvidia/nemotron-3.5-super-vl:free; tyrion_lannister: google/gemma-4-26b-a4b-it:free; daenerys_targaryen: nvid… | 357.76 | 32887 |  | advocates · Tyrion Lannister: The model provider is rate-limiting requests (HTTP 429) — OpenRouter says: Provider returned error · Google AI Studio · google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. … |
 | [78895edbcda5](run-78895edbcda5.json) | 2026-12-27T12:08:13+00:00 | 2 | failed | jon_snow: nvidia/nemotron-3.5-super-vl:free; tyrion_lannister: google/gemma-4-26b-a4b-it:free; daenerys_targaryen: nvid… | 381.67 | 34727 |  | advocates · Tyrion Lannister: The model provider is rate-limiting requests (HTTP 429) — OpenRouter says: Provider returned error · Google AI Studio · google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. … |
 | [b2f918eb4337](run-b2f918eb4337.json) | 2026-12-27T11:59:20+00:00 | 1 | complete | nvidia/nemotron-3.5-super-vl:free | 402.62 | 97464 | Judge A: NOT JUSTIFIED; Judge B: JUSTIFIED; Judge C: NOT JUSTIFIED | copy warning: Judge A, Judge B, Judge C |
 | [df5b051c89aa](run-df5b051c89aa.json) | 2026-12-27T11:50:54+00:00 | 2 | failed | jon_snow: nvidia/nemotron-3.5-super-vl:free; tyrion_lannister: google/gemma-4-26b-a4b-it:free; daenerys_targaryen: nvid… | 346.86 | 29534 |  | advocates · Tyrion Lannister: The model provider is rate-limiting requests (HTTP 429) — OpenRouter says: Provider returned error · Google AI Studio · google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream. … |

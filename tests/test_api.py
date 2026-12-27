@@ -261,3 +261,25 @@ def test_copy_warning_reaches_the_page():
     c, _ = make()
     js = c.get("/static/app.js").text
     assert "v.copy_warning" in js and "copy-warning" in js
+
+
+def test_courtroom_scene_is_served():
+    c, _ = make()
+    html = c.get("/").text
+    assert 'id="court"' in html and "/static/court.js" in html and 'id="record"' in html and 'id="past-runs"' in html
+    court = c.get("/static/court.js").text
+    assert "window.Court" in court and "speak" in court and "gavel" in court
+    js = c.get("/static/app.js").text
+    assert "Court.build" in js and "Court.speak" in js and "/record" in js
+    for forbidden in ("majority", "consensus", "tally", "2 of 3"):
+        assert forbidden not in (html + court + js).lower()
+
+
+def test_hosting_files_are_present_and_keep_the_key_out():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    docker = (root / "Dockerfile").read_text(encoding="utf-8")
+    assert "${PORT}" in docker and "OPENROUTER_API_KEY=" not in docker and "TRIBUNAL_DB=/tmp" in docker
+    assert ".env" in (root / ".dockerignore").read_text(encoding="utf-8").split()
+    assert "--port $PORT" in (root / "Procfile").read_text(encoding="utf-8")
+    assert "sdk: docker" in (root / "deploy" / "huggingface-space-README.md").read_text(encoding="utf-8")

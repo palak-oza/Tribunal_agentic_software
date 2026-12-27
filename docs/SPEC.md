@@ -1,6 +1,6 @@
 # The Tribunal — Specification v1
 
-Case TRB-JS-001 · version 1.9 · 27 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (Claude, directed by Palak; see `docs/audit/`)
+Case TRB-JS-001 · version 1.10 · 27 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (Claude, directed by Palak; see `docs/audit/`)
 
 This specification is a hypothesis. It is revised after every build turn; each revision is listed in
 §9 and explained in `docs/audit/`. Framing: `docs/framing.md`. Case material: `case/TRB-JS-001/`.
@@ -153,22 +153,30 @@ Markdown with one `## <Field>` heading per field. Required fields, all non-empty
 ## 6. Interface specification
 
 **User flow.**
-1. The page opens on the case: title, the exact question, and the charge sheet in an editable text area,
-   pre-filled with TRB-JS-001. A choice of version 1 or 2 (version 1 selected), each showing its model(s).
-   One primary button: "Convene the tribunal".
-2. Invalid charge sheet → the page stays, names each missing field next to the text area. Nothing runs.
-3. Valid → the button is disabled and the page shows progress per stage: "Advocates arguing (n of 4)",
-   then "Judges deliberating separately (n of 3)". A run takes tens of seconds; the page says so.
-4. Complete → the protocol: 3 verdict columns side by side, then the 4 arguments below, defence and prosecution
-   grouped. A closing line: "The tribunal does not combine these verdicts. The judgment is yours."
-5. Failed → a failure panel in place of the verdicts: which agent failed, at which stage, and why
-   (timeout, provider error, or malformed output). A "Run again" button. No partial verdicts.
+1. The page opens on the case: the exact question, a collapsible case file (the charge sheet in an editable text area,
+   pre-filled with TRB-JS-001, and the choice of version 1 or 2 with their models), and one primary button,
+   "Convene the tribunal". Below it, an illustrated courtroom: three judges at the bench, the defence on the left, the
+   prosecution on the right, the clerk in the middle; nameplates show each person and the model that plays them.
+2. Invalid charge sheet → the page stays and names each missing field. Nothing runs.
+3. While a run works, the people who are preparing show "thinking" dots; the line under the scene says which stage
+   it is in and how many are ready.
+4. Complete → the proceedings play: the clerk reads the question; Jon Snow, Daenerys Targaryen, Tyrion Lannister and
+   Grey Worm stand in turn and speak a one-line summary of their position in a speech bubble; the clerk says the judges
+   rule alone; each judge speaks a verdict and principle and strikes the gavel; the clerk closes with "The tribunal
+   does not combine these verdicts. The judgment is yours." Each speech also appears in a transcript below the scene
+   with a short summary (position, claims, what the advocate concedes; verdict, principle, reasons, doubt).
+   Then the 3 verdict cards, each verdict as a red stamp (the same red for both verdicts). "Skip" shows everything at
+   once; "Replay" plays it again. Summaries are cut from the agent's own answer; nothing is generated for them.
+5. Failed → a failure panel with the agent, the stage and the reason (including the provider's own reason). "Run
+   again". No partial verdicts.
+6. The "Full record" side panel shows, for each agent, the model, time, attempts and tokens, the full parsed answer,
+   every raw model answer and both prompts; it can be hidden. "Past runs" replays any stored run.
 
 **Information hierarchy.** First: the question. Then: the 3 verdicts, each column headed by the judge's name and
 lens, the verdict word, then main principle, reasons, strongest objection, doubt. Then: the 4 arguments.
 Under each participant's name: the model that played it. Last: run details (version, model(s), time, tokens, run id).
 
-**Interaction model.** One text area, one choice of version, and one button. No per-participant model picker, no voting, no sorting.
+**Interaction model.** One text area, one choice of version, one button; Skip, Replay, Past runs and the Full record toggle. No per-participant model picker, no voting, no sorting.
 
 **Feedback.** Slow: a stage indicator, never a blank page. Empty: the default charge sheet is always present.
 Failed: shown as a failure (§S7), in words a stranger understands, never as a blank or a default verdict.
@@ -204,6 +212,7 @@ Failed: shown as a failure (§S7), in words a stranger understands, never as a b
 |---|---|---|---|
 | v1 | 22 Dec 2026 | First version | Checkpoint |
 | v1.1 | 22 Dec 2026 | §3: the 1 retry applies only to malformed output; provider errors and timeouts fail at once | Turn 2: retrying a failing provider only delays a failure the user must see |
+| v1.10 | 27 Dec 2026 | §6: illustrated, animated courtroom; speech bubbles with summaries; red verdict stamps; full-record side panel; past runs. Free hosting files (Dockerfile, Procfile, Hugging Face Space header) | Palak: a courtroom drama that makes a run readable; host it for free |
 | v1.9 | 27 Dec 2026 | S9: every run exported into `docs/audit/runs/` | Palak: the audit trail must hold all runs, not only those quoted in turn notes |
 | v1.8 | 27 Dec 2026 | S11: the copy check warns visibly on the second attempt instead of failing the run; threshold unchanged | A real version 1 run failed only on Judge A's copy check, on a restated fact and a required "Guess:" line written by the same model; turn 6 plan's stop-and-check |
 | v1.7 | 27 Dec 2026 | Low hidden reasoning; answer cap 16000; timeout 180 s; 400 fallback drops JSON mode and reasoning; empty answers report why | Runs failed with an empty answer from Nemotron 3.5 Super VL after ~50 s, consistent with the budget spent on reasoning |

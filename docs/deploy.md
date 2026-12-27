@@ -1,24 +1,40 @@
-# Deploying the Tribunal on Render (free)
+# Hosting the Tribunal for free
 
-You need: the public GitHub repo with these files pushed, a Render account (sign in with GitHub),
-and an OpenRouter API key. All models are free (`:free`), so runs cost nothing; one key covers both versions.
-OpenRouter limits free requests per day, so the deployed app may refuse runs (HTTP 429) after many runs in a day.
+The app is one small web server (`uvicorn app.main:app`). Everything a host needs is in the repository:
+`Dockerfile` (any Docker host), `render.yaml` (Render), `Procfile` (Railway, Koyeb and other buildpack hosts).
+The OpenRouter key is never in the repository: each host asks for it as a secret.
 
-Before deploying, check the models of both versions on your laptop: `python -m app.check_models` must end with
-"All models found, all free." 
+Before deploying, on your laptop: `python -m app.check_models` should show no PROBLEM.
 
-1. Go to https://dashboard.render.com → **New** → **Blueprint**.
-2. Connect GitHub if asked, and pick **palak-oza/Tribunal_agentic_software**. Render reads `render.yaml`.
-3. Render asks for **OPENROUTER_API_KEY**. Paste your key there. It is stored by Render, never in the repo.
-4. Click **Apply**. The first build takes a few minutes. When the service shows **Live**, open its URL
-   (like `https://tribunal-xxxx.onrender.com`).
-5. Check: `<URL>/healthz` shows `{"status":"ok"}`, and the home page shows the case and the charge sheet.
-6. Run version 1 once and version 2 once: choose the version, press **Convene the tribunal**, wait about a minute.
+## Option A — Render (free web service, deploys from your GitHub repository)
 
-Good to know:
-- The free plan sleeps after about 15 minutes without visits; the next visit takes up to a minute to wake it.
-- The free plan's disk is wiped on restart, so old runs disappear after a restart or a new deploy.
-- Every push to `main` redeploys the app (`autoDeploy: true`).
-- To change a model of either version: edit `models.json`, run `python -m app.check_models`, commit and push (it
-  redeploys). Don't add `TRIBUNAL_MODEL` in Render unless you want version 1 on a different (possibly paid) model.
-- If a model answers HTTP 400, set `TRIBUNAL_JSON_MODE` to `0`.
+1. Push the latest code to GitHub (`git push origin main`).
+2. Sign in at render.com with GitHub → **New** → **Blueprint** → pick `palak-oza/Tribunal_agentic_software`.
+3. Render reads `render.yaml` and asks for `OPENROUTER_API_KEY`: paste your key → **Apply**.
+4. When it shows **Live**, open its address (`https://tribunal-xxxx.onrender.com`) and check `<address>/healthz`
+   shows `{"status":"ok"}`. Every later push to `main` redeploys it.
+
+Render's free plan sleeps after about 15 minutes without visits (the first visit then takes up to a minute) and wipes
+stored runs on restart. While a run is on screen the page keeps the service awake.
+
+## Option B — Hugging Face Spaces (free, upload in the browser)
+
+1. Sign in at huggingface.co → **New Space**: name `tribunal`, **SDK: Docker** → **Blank**, hardware
+   **CPU basic (free)**, **Public** → **Create Space**.
+2. **Settings → Variables and secrets → New secret**: name `OPENROUTER_API_KEY`, value your key.
+3. **Files → Add file → Upload files**: drag in everything from your `tribunal` folder except `.venv`, `.env`, `.git`,
+   `data` and `docs/audit/img`. Then open the Space's `README.md`, replace it with the contents of
+   `deploy/huggingface-space-README.md` (its header tells Hugging Face to use the Dockerfile on port 7860), and commit.
+4. The Space builds (2–4 minutes) and shows **Running** at `https://<your-hf-name>-tribunal.hf.space`.
+
+## Option C — any other Docker host (Koyeb, Railway, Fly.io)
+
+Point the host at the GitHub repository and choose the Dockerfile. Set the secret `OPENROUTER_API_KEY`. The image
+listens on `$PORT` (default 7860), keeps runs in `/tmp`, and answers `GET /healthz` for health checks.
+
+## Good to know
+
+- Runs are kept in `/tmp` on every host and disappear when the host restarts. Export them from your laptop runs with
+  `python -m app.export_runs`; the deployed app's runs can be read at `<address>/api/runs`.
+- Every model is free (`:free`), so a run costs nothing; OpenRouter limits free requests per day.
+- To change a model: edit `models.json`, run `python -m app.check_models`, commit and push again.
