@@ -141,13 +141,19 @@ def test_provider_error_is_not_retried_and_fails(panel):
     assert result.failure["reason"] == "The model provider returned HTTP 502"
 
 
-def test_advocates_run_concurrently(panel):
-    import time
-    client = FakeClient(delay=0.2)
-    t = time.perf_counter()
+def test_calls_run_concurrently_but_never_more_than_the_limit(panel, monkeypatch):
+    monkeypatch.delenv("TRIBUNAL_MAX_PARALLEL", raising=False)
+    client = FakeClient(delay=0.05)
     run(panel, client)
-    # 2 stages of 0.2s each when concurrent; 7 * 0.2 = 1.4s if sequential
-    assert time.perf_counter() - t < 0.9
+    assert client.max_active == 2  # default limit (SPEC v1.6): parallel, but gentle on free models
+    client = FakeClient(delay=0.05)
+    asyncio.run(run_tribunal(panel, panel.default_charge_sheet, client, max_parallel=4))
+    assert client.max_active == 4  # 4 advocates at once
+    monkeypatch.setenv("TRIBUNAL_MAX_PARALLEL", "1")
+    client = FakeClient(delay=0.01)
+    result = run(panel, client)
+    assert client.max_active == 1 and result.status == "complete"
+    assert [s["role"] for s in client.sent] == ["advocate"] * 4 + ["judge"] * 3
 
 
 # ---- S9: cost recorded
@@ -180,11 +186,28 @@ def test_copying_judge_is_retried_with_the_reason(panel):
     assert "own words" in call.attempts[1]["user"]
 
 
-def test_judge_copying_twice_fails_the_run(panel):
+def test_judge_copying_twice_is_kept_with_a_visible_warning(panel):
+    """S11 since v1.8: the run completes; the ruling carries a warning naming the advocate."""
     bad = _copying_judge("Judge C", panel)
     result = run(panel, FakeClient({"Judge C": [bad, bad]}))
+    assert result.status == "complete"
+    warning = result.verdicts["judge_c"]["copy_warning"]
+    assert warning.startswith("This ruling repeats the wording of Jon Snow")
+    assert "copy_warning" not in result.verdicts["judge_a"] and "copy_warning" not in result.verdicts["judge_b"]
+    call = next(c for c in result.calls if c.agent_name == "Judge C")
+    assert len(call.attempts) == 2 and "own words" in call.attempts[1]["user"]
+
+
+def test_a_judge_that_rewrites_carries_no_warning(panel):
+    result = run(panel, FakeClient({"Judge B": [_copying_judge("Judge B", panel), judge_json("Judge B")]}))
+    assert result.status == "complete" and "copy_warning" not in result.verdicts["judge_b"]
+
+
+def test_a_malformed_judge_still_fails_the_run(panel):
+    """Only the copy check became a warning; format faults still fail loudly (S6, S7)."""
+    bad = judge_json("Judge C", verdict="UNSURE")
+    result = run(panel, FakeClient({"Judge C": [bad, bad]}))
     assert result.status == "failed" and result.verdicts is None
-    assert result.failure["agent"] == "Judge C" and "Jon Snow" in result.failure["reason"]
 
 
 def test_version_2_each_participant_is_called_on_its_own_client(panel):

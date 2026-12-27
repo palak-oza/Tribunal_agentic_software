@@ -17,6 +17,8 @@ class FakeClient:
         self.script = {k: list(v) for k, v in (script or {}).items()}
         self.sent: list[dict] = []
         self.delay = delay
+        self.active = 0
+        self.max_active = 0  # most calls this client had in flight at once
 
     @staticmethod
     def _agent_name(system: str) -> tuple[str, str]:
@@ -27,8 +29,13 @@ class FakeClient:
     async def complete(self, system: str, user: str) -> str:
         role, name = self._agent_name(system)
         self.sent.append({"role": role, "name": name, "system": system, "user": user})
-        if self.delay:
-            await asyncio.sleep(self.delay)
+        self.active += 1
+        self.max_active = max(self.max_active, self.active)
+        try:
+            if self.delay:
+                await asyncio.sleep(self.delay)
+        finally:
+            self.active -= 1
         queue = self.script.get(name)
         if queue:
             item = queue.pop(0)

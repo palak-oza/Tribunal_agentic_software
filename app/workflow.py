@@ -7,6 +7,7 @@ no verdicts at all (S7). Code never writes a verdict value.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
@@ -82,7 +83,7 @@ async def _call_agent(
             break
         raw = completion.text
         try:
-            call.output = validate(raw, call.agent_name)
+            call.output = validate(raw, call.agent_name, attempt == MAX_ATTEMPTS)
             call.attempts.append({"n": attempt, "user": user, "raw": raw, "usage": completion.usage, "error": None})
             call.error = None
             break
@@ -102,14 +103,17 @@ def judge_validator(panel: Panel, charge_sheet: str, arguments: dict[str, dict[s
     """Format check (S6), then copy check (S11): a judge that repeats an advocate's wording is rejected."""
     names = {a.id: a.name for a in panel.advocates}
 
-    def validate(raw: str, expected_name: str) -> dict[str, Any]:
+    def validate(raw: str, expected_name: str, final: bool = False) -> dict[str, Any]:
         output = validate_judge(raw, expected_name)
         copied = copied_from(output, arguments, names, charge_sheet)
-        if copied:
+        if copied and not final:
             raise FormatError(
                 "the ruling repeats the wording of " + "; ".join(copied)
                 + ". Weigh the arguments through your own lens and write your reasons in your own words"
             )
+        if copied:
+            # S11 since v1.8: on the last attempt the ruling is kept, with a visible warning (never silently)
+            output["copy_warning"] = "This ruling repeats the wording of " + "; ".join(copied)
         return output
 
     return validate
@@ -122,11 +126,15 @@ async def run_tribunal(
     on_progress: ProgressFn | None = None,
     clients: dict[str, LLMClient] | None = None,
     version: int = 1,
+    max_parallel: int | None = None,
 ) -> RunResult:
     """Run the panel. `clients` maps a participant id to its own client (version 2);
     a participant without one uses `client` (version 1: one client for all 7)."""
     started = time.perf_counter()
     clients = clients or {}
+    # free models rate-limit bursts: at most this many calls at once (SPEC v1.6); order and isolation unchanged
+    limit = max_parallel or int(os.environ.get("TRIBUNAL_MAX_PARALLEL", "2") or 2)
+    gate = asyncio.Semaphore(max(1, limit))
 
     def client_for(pid: str) -> LLMClient:
         return clients.get(pid, client)
@@ -152,12 +160,16 @@ async def run_tribunal(
 
     async def tracked(call, validate, stage, total):
         nonlocal done
-        result = await _call_agent(client_for(call.agent_id), call, validate)
+        async with gate:
+            result = await _call_agent(client_for(call.agent_id), call, validate)
         done += 1
         progress(stage, done, total)
         return result
 
-    await asyncio.gather(*(tracked(c, validate_advocate, "advocates", len(adv_calls)) for c in adv_calls))
+    def advocate_validator(raw: str, expected_name: str, final: bool = False) -> dict[str, Any]:
+        return validate_advocate(raw, expected_name)
+
+    await asyncio.gather(*(tracked(c, advocate_validator, "advocates", len(adv_calls)) for c in adv_calls))
     calls.extend(adv_calls)
     failed = next((c for c in adv_calls if not c.ok), None)
     if failed:

@@ -106,3 +106,35 @@ def test_repository_models_are_all_marked_free(panel, monkeypatch):
     repo = load_models()
     for version in (1, 2):
         assert all(m.endswith(":free") for m in assignment(panel, version, repo).values())
+
+
+def test_free_list_marks_thinking_models():
+    from app.check_models import free_models
+    data = {"data": [
+        {"id": "a/normal:free", "pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["temperature"]},
+        {"id": "b/thinker:free", "pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["reasoning"]},
+        {"id": "c/paid", "pricing": {"prompt": "0.1", "completion": "0.2"}, "supported_parameters": []},
+        {"id": "d/image:free", "pricing": {"prompt": "0", "completion": "0"},
+         "architecture": {"output_modalities": ["image"]}},
+    ]}
+    rows = free_models(httpx.MockTransport(lambda r: httpx.Response(200, json=data)))
+    assert rows == [("a/normal:free", False), ("b/thinker:free", True)]
+
+
+def test_settings_check_flags_a_stale_env():
+    from app.check_models import check_settings
+    ok, lines = check_settings({"OPENROUTER_API_KEY": "k", "TRIBUNAL_MAX_TOKENS": "1500", "TRIBUNAL_TIMEOUT": "90",
+                                "TRIBUNAL_MODEL": "openai/gpt-4o-mini"})
+    assert not ok
+    problems = [l for l in lines if "PROBLEM" in l]
+    assert len(problems) == 3
+    assert any("TRIBUNAL_MAX_TOKENS=1500" in l for l in problems)
+    assert any("TRIBUNAL_MODEL" in l for l in problems)
+
+
+def test_settings_check_passes_good_and_default_values():
+    from app.check_models import check_settings
+    assert check_settings({"OPENROUTER_API_KEY": "k"})[0]
+    assert check_settings({"OPENROUTER_API_KEY": "k", "TRIBUNAL_MAX_TOKENS": "16000", "TRIBUNAL_TIMEOUT": "180",
+                           "TRIBUNAL_REASONING": "low"})[0]
+    assert not check_settings({})[0]  # no key

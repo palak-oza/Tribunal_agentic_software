@@ -1,6 +1,7 @@
 """Check that every model in models.json exists on OpenRouter (SPEC S12).
 
-Run:  python -m app.check_models
+Run:  python -m app.check_models          check the models in models.json and the settings in .env
+      python -m app.check_models --free   list every free text model, marked THINKING or NORMAL
 It reads OpenRouter's public model list (no key needed, no cost) and prints each
 participant's model as FOUND or MISSING, and FREE or PAID. Exit code 1 if any is
 missing, costs money, or a version breaks its rule, so it can also act as a gate
@@ -59,11 +60,82 @@ def check(config: dict | None = None, transport: httpx.BaseTransport | None = No
     return ok, lines
 
 
+def _thinks(model: dict) -> bool:
+    params = set(model.get("supported_parameters") or [])
+    return bool(params & {"reasoning", "include_reasoning"})
+
+
+def free_models(transport: httpx.BaseTransport | None = None) -> list[tuple[str, bool]]:
+    """[(id, thinks)] for every free model that turns text into text, as OpenRouter's list describes it."""
+    with httpx.Client(timeout=30, transport=transport) as client:
+        resp = client.get(MODELS_URL)
+    resp.raise_for_status()
+    out = []
+    for m in resp.json().get("data", []):
+        if not isinstance(m, dict) or "id" not in m or not _is_free(m):
+            continue
+        arch = m.get("architecture") or {}
+        if "text" not in (arch.get("output_modalities") or ["text"]):
+            continue
+        out.append((m["id"], _thinks(m)))
+    return sorted(out, key=lambda x: (x[1], x[0]))
+
+
+RECOMMENDED = {"TRIBUNAL_MAX_TOKENS": 16000, "TRIBUNAL_TIMEOUT": 180}
+
+
+def check_settings(env: dict[str, str]) -> tuple[bool, list[str]]:
+    """Flag settings that break runs on free reasoning models (lesson #12: a stale .env overrides new defaults)."""
+    lines, ok = ["Settings (.env and environment):"], True
+    if not env.get("OPENROUTER_API_KEY", "").strip():
+        lines.append("  PROBLEM  OPENROUTER_API_KEY is not set")
+        ok = False
+    else:
+        lines.append("  ok       OPENROUTER_API_KEY is set")
+    if env.get("TRIBUNAL_MODEL", "").strip():
+        lines.append(f"  PROBLEM  TRIBUNAL_MODEL={env['TRIBUNAL_MODEL']} replaces version 1's model; remove it to use models.json")
+        ok = False
+    for name, low in RECOMMENDED.items():
+        value = env.get(name, "").strip()
+        if not value:
+            lines.append(f"  ok       {name} not set (default {low})")
+            continue
+        try:
+            number = float(value)
+        except ValueError:
+            lines.append(f"  PROBLEM  {name}={value} is not a number")
+            ok = False
+            continue
+        if number < low:
+            lines.append(f"  PROBLEM  {name}={value} is too low for thinking models; set {low} or remove the line")
+            ok = False
+        else:
+            lines.append(f"  ok       {name}={value}")
+    if env.get("TRIBUNAL_REASONING", "low").strip().lower() not in ("low", "medium", "high", "default", ""):
+        lines.append(f"  PROBLEM  TRIBUNAL_REASONING={env['TRIBUNAL_REASONING']} must be low, medium, high or default")
+        ok = False
+    return ok, lines
+
+
 def main() -> int:
+    if "--free" in sys.argv[1:]:
+        rows = free_models()
+        for model_id, thinks in rows:
+            print(f"{model_id:<55} {'THINKING' if thinks else 'NORMAL (not chat?)' if not model_id.endswith(':free') else 'NORMAL'}")
+        print(f"{sum(not t for _, t in rows)} normal, {sum(t for _, t in rows)} thinking free text models.")
+        return 0
+    import os
+
+    from app.main import _load_dotenv
+    _load_dotenv()
     ok, lines = check()
     print("\n".join(lines))
     print("All models found, all free." if ok else "Fix models.json before running these versions (a model is missing or costs money).")
-    return 0 if ok else 1
+    settings_ok, settings = check_settings(dict(os.environ))
+    print("\n".join(settings))
+    print("If a run fails with HTTP 404 'No endpoints found matching your data policy', allow free-model providers in"
+          " OpenRouter: Settings > Privacy.")
+    return 0 if ok and settings_ok else 1
 
 
 if __name__ == "__main__":

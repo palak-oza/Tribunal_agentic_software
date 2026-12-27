@@ -143,6 +143,7 @@ function showProtocol(run) {
     const col = el("article", "verdict");
     col.append(el("h3", "", `${j.name}`), el("p", "lens", j.lens), el("p", "played-by", `played by ${run.models[j.id]}`));
     col.append(el("p", "verdict-word", v.verdict));
+    if (v.copy_warning) col.append(el("p", "copy-warning", "⚠ " + v.copy_warning + " (it was asked once to rewrite in its own words)."));
     col.append(el("h4", "", "Main principle"), el("p", "", v.main_principle));
     col.append(el("h4", "", "Reasons"), list(v.reasons, "reason", "facts"));
     col.append(pair("Strongest objection", v.strongest_objection, "objection", "answer"));

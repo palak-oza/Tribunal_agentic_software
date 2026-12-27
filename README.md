@@ -49,12 +49,21 @@ python -m app.check_models
 ```
 
 Settings (in `.env`): `OPENROUTER_API_KEY` (required), `TRIBUNAL_MODEL` (any OpenRouter model id, default
-replaces version 1's model from `models.json`; leave it unset to stay free), `TRIBUNAL_TIMEOUT` (seconds per call, default 90), `TRIBUNAL_MAX_TOKENS` (default 4000),
+replaces version 1's model from `models.json`; leave it unset to stay free), `TRIBUNAL_TIMEOUT` (seconds per call, default 180), `TRIBUNAL_MAX_TOKENS` (default 16000), `TRIBUNAL_REASONING` (default low),
 `TRIBUNAL_JSON_MODE` (default 1), `TRIBUNAL_DB` (SQLite path, default `data/tribunal.sqlite3`).
 
 ## Deploy
 
 The app deploys as a free Render web service from `render.yaml`. Step by step: `docs/deploy.md`.
+
+## Log every run in the audit trail
+
+```bash
+python -m app.export_runs
+```
+
+Writes `docs/audit/runs/runs-log.md` (one row per run: version, status, models, time, tokens, each judge's verdict,
+the reason of any failure) and one full JSON record per run. Run it after each session of runs, then commit.
 
 ## Run the tests
 
@@ -85,6 +94,7 @@ The tests never call the network; they use a scripted fake model that records ev
 | Lessons learned from corrections | `docs/lessons-learned.md` |
 | Session plan for each build turn | `docs/session-plans/` |
 | What each turn did and how it was verified | `docs/audit/` |
+| Every run: log table and full records | `docs/audit/runs/` |
 | Case material: charge sheet, advocate and judge profiles, formats | `case/TRB-JS-001/` |
 
 ## Status

@@ -50,7 +50,8 @@ def test_success_returns_text_and_usage_and_sends_the_right_request():
     assert body["model"] == "test/model"
     assert body["messages"] == [{"role": "system", "content": "system text"}, {"role": "user", "content": "user text"}]
     assert body["response_format"] == {"type": "json_object"}
-    assert body["max_tokens"] == 4000
+    assert body["max_tokens"] == 16000
+    assert body["reasoning"] == {"effort": "low", "exclude": True}
 
 
 def test_json_mode_can_be_switched_off():
@@ -71,11 +72,60 @@ def test_transient_error_is_retried_once_then_succeeds(status):
     assert len(seen) == 2
 
 
-def test_rate_limit_twice_fails_in_plain_words():
-    c, seen = client_with([httpx.Response(429), httpx.Response(429)])
+def test_rate_limit_is_retried_3_times_then_fails_in_plain_words():
+    c, seen = client_with([httpx.Response(429)] * 4)
     with pytest.raises(LLMError, match="rate-limiting"):
         call(c)
-    assert len(seen) == 2
+    assert len(seen) == 4  # first call + 3 retries (SPEC v1.6)
+
+
+def test_rate_limit_clears_on_the_third_retry():
+    c, seen = client_with([httpx.Response(429)] * 3 + [httpx.Response(200, json=ok_body())])
+    assert call(c).text == '{"a": 1}' and len(seen) == 4
+
+
+def test_pauses_grow_and_retry_after_is_honoured_up_to_60s(monkeypatch):
+    slept = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr("app.llm.asyncio.sleep", fake_sleep)
+    c = OpenRouterClient(KEY, "m", transport=httpx.MockTransport(
+        iter_handler([httpx.Response(429), httpx.Response(503), httpx.Response(429, headers={"Retry-After": "7"}),
+                      httpx.Response(429, headers={"Retry-After": "600"})])))
+    with pytest.raises(LLMError, match="rate-limiting"):
+        call(c)
+    assert slept == [5.0, 15.0, 7.0]  # default pauses, then the provider's own Retry-After
+
+
+def test_retry_after_is_capped(monkeypatch):
+    slept = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr("app.llm.asyncio.sleep", fake_sleep)
+    c = OpenRouterClient(KEY, "m", transport=httpx.MockTransport(
+        iter_handler([httpx.Response(429, headers={"Retry-After": "600"}), httpx.Response(200, json=ok_body())])))
+    call(c)
+    assert slept == [60.0]
+
+
+def iter_handler(responses):
+    queue = list(responses)
+    return lambda request: queue.pop(0)
+
+
+def test_openrouter_reason_is_shown_and_the_key_removed():
+    body = {"error": {"message": "Rate limit exceeded: free-models-per-day. Key " + KEY, "code": 429,
+                      "metadata": {"provider_name": "Z.AI", "raw": "upstream busy"}}}
+    c, _ = client_with([httpx.Response(429, json=body)] * 4)
+    with pytest.raises(LLMError) as info:
+        call(c)
+    msg = str(info.value)
+    assert "free-models-per-day" in msg and "Z.AI" in msg and "upstream busy" in msg
+    assert KEY not in msg and "[key removed]" in msg
 
 
 @pytest.mark.parametrize("status,words", [(401, "refused the API key"), (402, "no credit"), (500, "HTTP 500")])
@@ -146,12 +196,13 @@ def test_provider_refusing_json_mode_is_asked_again_without_it():
     c, seen = client_with([httpx.Response(400), httpx.Response(200, json=ok_body())])
     assert call(c).text == '{"a": 1}'
     first, second = (json.loads(r.content) for r in seen)
-    assert "response_format" in first and "response_format" not in second
-    assert {k: v for k, v in first.items() if k != "response_format"} == second
+    assert "response_format" in first and "reasoning" in first
+    assert "response_format" not in second and "reasoning" not in second
+    assert {k: v for k, v in first.items() if k not in ("response_format", "reasoning")} == second
 
 
-def test_400_without_json_mode_is_not_repeated():
-    c, seen = client_with([httpx.Response(400)], json_mode=False)
+def test_400_without_optional_settings_is_not_repeated():
+    c, seen = client_with([httpx.Response(400)], json_mode=False, reasoning="default")
     with pytest.raises(LLMError, match="HTTP 400"):
         call(c)
     assert len(seen) == 1
@@ -162,3 +213,36 @@ def test_400_twice_fails_in_plain_words():
     with pytest.raises(LLMError, match="HTTP 400"):
         call(c)
     assert len(seen) == 2
+
+
+def test_reasoning_setting_can_be_left_to_the_model():
+    c, seen = client_with([httpx.Response(200, json=ok_body())], reasoning="default")
+    call(c)
+    assert "reasoning" not in json.loads(seen[0].content)
+
+
+def test_empty_answer_says_why_the_model_stopped():
+    body = {"choices": [{"message": {"content": ""}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 3000, "completion_tokens": 4000, "total_tokens": 7000}}
+    c, _ = client_with([httpx.Response(200, json=body)])
+    with pytest.raises(LLMError) as info:
+        call(c)
+    msg = str(info.value)
+    assert "empty answer" in msg and "'length'" in msg and "after 4000 tokens" in msg and "hidden reasoning" in msg
+
+
+def test_empty_answer_without_details_stays_plain():
+    c, _ = client_with([httpx.Response(200, json=ok_body(text="  ", usage=False))])
+    with pytest.raises(LLMError) as info:
+        call(c)
+    assert str(info.value) == "The model returned an empty answer"
+
+
+def test_from_env_reads_reasoning_and_new_defaults(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    for var in ("TRIBUNAL_TIMEOUT", "TRIBUNAL_MAX_TOKENS", "TRIBUNAL_REASONING"):
+        monkeypatch.delenv(var, raising=False)
+    c = OpenRouterClient.from_env("m")
+    assert (c._timeout, c._max_tokens, c._reasoning) == (180.0, 16000, "low")
+    monkeypatch.setenv("TRIBUNAL_REASONING", "default")
+    assert OpenRouterClient.from_env("m")._reasoning == "default"

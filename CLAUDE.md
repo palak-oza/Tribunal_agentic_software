@@ -30,7 +30,8 @@ each of the 7. Everything else is identical in both versions.
 - Case material (agents are data, not code): `case/TRB-JS-001/`. Working on judges? Also read
   `case/TRB-JS-001/judges/CLAUDE.md`.
 - Lessons from earlier corrections: `docs/lessons-learned.md` — read before every task.
-- Audit trail, one file per build turn: `docs/audit/`. Real runs and their manual reviews: `turn-05-real-run.md`.
+- Audit trail, one file per build turn: `docs/audit/`. Every run, exported with `python -m app.export_runs`:
+  `docs/audit/runs/`. Real-run manual reviews: `turn-05-real-run.md`.
 - Prompts are built only in `app/prompts.py`; binding profile rules go at the head and the foot (lesson #4).
 - Model access only through `app/llm.py`. Which model plays whom: `models.json` (read by `app/versions.py`).
   Every model must be an OpenRouter free model (`:free`): Palak requires runs to cost nothing. After any change to

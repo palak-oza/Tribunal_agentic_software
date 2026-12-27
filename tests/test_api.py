@@ -255,3 +255,9 @@ def test_interface_offers_both_versions_and_shows_who_played_whom():
     page = c.get("/").text + c.get("/static/app.js").text
     assert 'name = "version"' in page or "name=\"version\"" in page or 'input.name = "version"' in page
     assert "played by" in page and "version: chosenVersion()" in page
+
+
+def test_copy_warning_reaches_the_page():
+    c, _ = make()
+    js = c.get("/static/app.js").text
+    assert "v.copy_warning" in js and "copy-warning" in js

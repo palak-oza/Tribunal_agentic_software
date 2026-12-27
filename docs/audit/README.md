@@ -1,5 +1,7 @@
 # Audit trail
 
+Every real run, with its full record, is in [`runs/`](runs/runs-log.md) (`python -m app.export_runs`).
+
 One file per build turn. Each links the four parts of the turn:
 intent and specification (which SPEC criteria), context (which context files were loaded),
 the agent's work (commits), and verification (what was checked, how, and the result).
@@ -15,3 +17,7 @@ the agent's work (commits), and verification (what was checked, how, and the res
 | 6 | 23 Dec 2026 | S11, S4 (profiles), context review | see turn-06 | pytest: 92 passed; copy check calibrated on run 7c75673540be; mutation check |
 | 7 | 23 Dec 2026 | S12, DoD 7 (two versions), S9 | see turn-07 | pytest: 115 passed; prompts identical across versions; 2 mutation checks; screenshots |
 | 8 | 26 Dec 2026 | S12 on free models, S7 (JSON-mode fallback) | see turn-08 | pytest: 119 passed; mutation check |
+| 9 | 27 Dec 2026 | S7 (rate limits), S2; GLM 5.3 removed | see turn-09 | pytest: 123 passed; real failure reason read from the provider |
+| 10 | 27 Dec 2026 | S7 (empty answers from reasoning models) | see turn-10 | pytest: 127 passed |
+| 11 | 27 Dec 2026 | S11 (copy check → visible warning) | see turn-11 | pytest: 133 passed |
+| 12 | 27 Dec 2026 | S9 (all runs in the audit trail) | see turn-12 | pytest: 135 passed |
