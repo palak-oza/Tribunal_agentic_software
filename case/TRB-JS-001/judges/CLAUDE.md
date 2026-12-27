@@ -7,3 +7,5 @@ Loaded only when a task touches the judges (progressive disclosure from the root
 - The verdict comes only from the model's parsed output. Code never supplies, defaults or corrects a verdict.
 - Never tune a judge prompt toward agreement with the other judges. Different verdicts are a valid result.
 - Judges apply working rules drawn from books; they must not claim to be Kant, Mill or Arendt.
+- Each judge's binding rules (main focus, principle, questions, limits) are built from its own profile in `app/prompts.py` and stand at the head and foot of its prompt.
+- A ruling that repeats 12+ words of an advocate's argument (outside the charge sheet) is refused by `app/copycheck.py` (S11). If real runs keep failing it, change the prompt or the judge model, not the threshold, and record why in the audit.

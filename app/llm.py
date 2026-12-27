@@ -42,7 +42,7 @@ class OpenRouterClient:
         api_key: str,
         model: str,
         timeout: float = 90.0,
-        max_tokens: int = 1500,
+        max_tokens: int = 4000,
         json_mode: bool = True,
         retry_pause: float = 3.0,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -58,12 +58,15 @@ class OpenRouterClient:
         self._transport = transport
 
     @classmethod
-    def from_env(cls) -> "OpenRouterClient":
+    def from_env(cls, model: str | None = None) -> "OpenRouterClient":
+        """Client for one model; key, timeout and limits from the environment.
+        Without a model, uses TRIBUNAL_MODEL (default openai/gpt-4o-mini)."""
+        model = (model or os.environ.get("TRIBUNAL_MODEL", "")).strip() or "openai/gpt-4o-mini"
         return cls(
             api_key=os.environ.get("OPENROUTER_API_KEY", "").strip(),
-            model=os.environ.get("TRIBUNAL_MODEL", "openai/gpt-4o-mini").strip(),
+            model=model,
             timeout=float(os.environ.get("TRIBUNAL_TIMEOUT", "90")),
-            max_tokens=int(os.environ.get("TRIBUNAL_MAX_TOKENS", "1500")),
+            max_tokens=int(os.environ.get("TRIBUNAL_MAX_TOKENS", "4000")),
             json_mode=_env_flag("TRIBUNAL_JSON_MODE", "1"),
         )
 
@@ -91,6 +94,10 @@ class OpenRouterClient:
     async def complete(self, system: str, user: str) -> Completion:
         payload = self._payload(system, user)
         resp = await self._post(payload)
+        if resp.status_code == 400 and "response_format" in payload:
+            # some (often free) providers refuse JSON mode; ask once more without it (SPEC v1.5)
+            payload = {k: v for k, v in payload.items() if k != "response_format"}
+            resp = await self._post(payload)
         if resp.status_code in TRANSIENT_STATUS:
             await asyncio.sleep(self._retry_pause)
             resp = await self._post(payload)

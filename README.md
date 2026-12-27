@@ -4,6 +4,18 @@ A web application in which a panel of language-model agents examines one hard de
 was justified in killing Daenerys Targaryen (case **TRB-JS-001**, HBO's *Game of Thrones* to S8E6) — and returns
 separate, reasoned verdicts. **The verdicts are never combined. The final judgment stays with the user.**
 
+It comes in **2 versions** in the same app. You pick one for each run:
+
+| Version | Who plays the 7 participants |
+|---|---|
+| 1 | The same LLM plays all 4 advocates and all 3 judges |
+| 2 | Each of the 7 participants is played by a different LLM |
+
+Everything else (charge sheet, profiles, sequence, output formats, checks) is the same in both. The models are set in
+`models.json`; each run records which model played whom. **All models are free OpenRouter models** (ids ending in
+`:free`), so runs cost nothing; OpenRouter limits how many free requests an account may make per day, and a run makes
+7 requests.
+
 Course project for *Agentic Software Engineering* (Plaksha University, MSAI 2026/27), built by directing a coding agent.
 Which agent did each turn, and how each was verified, is recorded in `docs/audit/`.
 
@@ -28,10 +40,16 @@ cp .env.example .env                                    # then put your key in .
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000 and press **Convene the tribunal**. A run makes 7 model calls and takes about a minute.
+Open http://127.0.0.1:8000, choose version 1 or 2, and press **Convene the tribunal**. A run makes 7 model calls.
+
+Before running, check that every model still exists on OpenRouter and is still free (no key needed):
+
+```bash
+python -m app.check_models
+```
 
 Settings (in `.env`): `OPENROUTER_API_KEY` (required), `TRIBUNAL_MODEL` (any OpenRouter model id, default
-`openai/gpt-4o-mini`), `TRIBUNAL_TIMEOUT` (seconds per call, default 90), `TRIBUNAL_MAX_TOKENS` (default 1500),
+replaces version 1's model from `models.json`; leave it unset to stay free), `TRIBUNAL_TIMEOUT` (seconds per call, default 90), `TRIBUNAL_MAX_TOKENS` (default 4000),
 `TRIBUNAL_JSON_MODE` (default 1), `TRIBUNAL_DB` (SQLite path, default `data/tribunal.sqlite3`).
 
 ## Deploy
@@ -50,8 +68,9 @@ The tests never call the network; they use a scripted fake model that records ev
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/case` | Default charge sheet, question and panel |
-| POST | `/api/runs` | Body `{"charge_sheet": "..."}`. 202 `{id}`, or 422 `{errors}` naming each missing field |
+| GET | `/api/case` | Default charge sheet, question, panel, and the models of both versions |
+| POST | `/api/runs` | Body `{"charge_sheet": "...", "version": 1}` (version 1 or 2). 202 `{id, version}`, or 422 `{errors}` |
+| GET | `/api/runs` | Recent runs: version, status, time, tokens and each judge's own verdict |
 | GET | `/api/runs/{id}` | Status and progress; arguments and verdicts only when `complete`; `failure` when `failed` |
 | GET | `/api/runs/{id}/record` | Full record for audit: every prompt, raw response, token usage and error |
 | GET | `/healthz` | Health check for the host |
@@ -71,5 +90,5 @@ The tests never call the network; they use a scripted fake model that records ev
 ## Status
 
 Checkpoint (22 Dec 2026): specification, context file and the first build turns (validators, workflow, API and
-interface). Turn 4: hardened against real provider failures, token usage recorded, deploy config; 79 tests passing.
-Next: deploy, real runs on OpenRouter, final verification (final, 24 Dec 2026).
+interface). Turn 4: hardened against real provider failures, token usage recorded, deploy config. Turn 5a: first real run. Turn 6: agents held to their profiles; judges that copy an advocate are refused. Turn 7: two versions (one model, or 7 different models). Turn 8: all models free; 119 tests passing.
+Next: real runs of both versions, deploy, final verification (final: Tue 29 Dec 2026, 23:55).

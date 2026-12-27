@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS runs (
     done INTEGER NOT NULL DEFAULT 0,
     total INTEGER NOT NULL DEFAULT 0,
     charge_sheet TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
     model TEXT,
     result_json TEXT
 )
@@ -34,15 +35,20 @@ class Store:
         self._lock = threading.Lock()
         with self._lock:
             self._conn.execute(_SCHEMA)
+            # databases made before turn 7 have no version column; their runs were all version 1
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(runs)")}
+            if "version" not in cols:
+                self._conn.execute("ALTER TABLE runs ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
             self._conn.commit()
 
-    def create(self, charge_sheet: str) -> str:
+    def create(self, charge_sheet: str, version: int = 1) -> str:
         run_id = uuid.uuid4().hex[:12]
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with self._lock:
             self._conn.execute(
-                "INSERT INTO runs (id, created_at, status, stage, charge_sheet) VALUES (?, ?, 'running', 'queued', ?)",
-                (run_id, now, charge_sheet),
+                "INSERT INTO runs (id, created_at, status, stage, charge_sheet, version) "
+                "VALUES (?, ?, 'running', 'queued', ?, ?)",
+                (run_id, now, charge_sheet, version),
             )
             self._conn.commit()
         return run_id
@@ -59,6 +65,12 @@ class Store:
                 (status, model, json.dumps(result, ensure_ascii=False), run_id),
             )
             self._conn.commit()
+
+    def recent(self, limit: int) -> list[dict[str, Any]]:
+        with self._lock:
+            ids = [r[0] for r in self._conn.execute(
+                "SELECT id FROM runs ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,))]
+        return [self.get(i) for i in ids]
 
     def get(self, run_id: str) -> dict[str, Any] | None:
         with self._lock:

@@ -26,7 +26,7 @@ user a single answer to accept (a merged verdict, a score, a recommendation) wor
 | The teacher (Mikael Gorsky) | Grades the project | A public repository whose audit trail links intent, specification, context, agent work and verification |
 | The builder (Palak Oza) | Directs the coding agent | A specification and context the agent can build from without guessing |
 | The coding agent (OpenCode) | Builds the code | A lean, current context file and a precise specification |
-| The LLM provider (OpenRouter and the models behind it) | The product depends on it, without employing it | Well-formed requests within rate and cost limits |
+| The LLM provider (OpenRouter and the 7 model providers behind version 2) | The product depends on them, without employing them | Well-formed requests within rate and cost limits; model ids that still exist |
 | The people written about (Jon, Daenerys, Tyrion, Grey Worm — fictional) | Their actions are judged | To be argued from the agreed facts, not caricatured |
 | @reviewer (course agent) | Checks the repository | Public repo, CLAUDE.md in root, steady history, tests, a README that says how to run |
 
@@ -45,9 +45,12 @@ Taken from the Session 4 definition of done. Each line can be checked by someone
 4. The protocol shows the 3 verdicts side by side, never combined.
 5. A failed run is shown as a failure, never as a verdict. There is no default verdict anywhere in the code.
 6. The app is deployed, and the repository is public with its audit trail.
+7. Added 23 Dec 2026 (teacher's clarification): the Tribunal comes in 2 versions in the same repository and the same
+   deployed app. Version 1: the same LLM plays all 7 participants. Version 2: each of the 7 participants is played by a
+   different LLM. Everything else is the same in both versions.
 
 Checkpoint (Tue 22.12, 12:00): specification, context file, repository with the first commits.
-Final (Thu 24.12, 23:59): public repository with audit trail, deployed app.
+Final (Tue 29.12, 23:55; moved from 24.12 when the two versions were added): public repository with audit trail, deployed app.
 
 ## 5. Out of scope
 

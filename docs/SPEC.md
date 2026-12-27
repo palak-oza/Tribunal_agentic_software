@@ -1,6 +1,6 @@
 # The Tribunal — Specification v1
 
-Case TRB-JS-001 · version 1.2 · 22 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (Claude, directed by Palak; see `docs/audit/`)
+Case TRB-JS-001 · version 1.5 · 26 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (Claude, directed by Palak; see `docs/audit/`)
 
 This specification is a hypothesis. It is revised after every build turn; each revision is listed in
 §9 and explained in `docs/audit/`. Framing: `docs/framing.md`. Case material: `case/TRB-JS-001/`.
@@ -13,7 +13,10 @@ architectural guidance, validation approach, known pitfalls. §6 is the interfac
 ## 1. Goal, and the reason behind it
 
 **Goal.** Given a charge sheet, run 4 advocates and then 3 judges, each as a separate model call, and show
-the user the 4 arguments and the 3 verdicts with their reasons, side by side.
+the user the 4 arguments and the 3 verdicts with their reasons, side by side. The Tribunal comes in 2 versions in the
+same app (asset pack, "Two versions"): in **version 1** the same LLM plays all 7 participants; in **version 2** each of
+the 7 participants is played by a different LLM. Everything else is the same in both versions: the charge sheet, the
+profiles, the sequence and the output formats.
 
 **Reason.** The user, not the machine, makes the final judgment. A single tidy verdict would teach the user
 to accept an answer; 3 reasoned verdicts that may conflict leave the responsibility with them. The judges
@@ -42,6 +45,8 @@ Each criterion can be checked by someone who did not build the system. The test 
 | S8 | The result page shows the 3 verdicts side by side, each with its judge's name, principle, reasons, objection and doubt. Nowhere does the page or the API compute or show a count, majority, score or combined verdict. | `tests/test_api.py` (API); visual check in audit |
 | S9 | Every run is stored with its charge sheet, model id, each prompt, each raw response, each parsed output, token usage, timings and status, and can be fetched again with `GET /api/runs/{id}`. | `tests/test_api.py`, `tests/test_workflow.py` |
 | S10 | The OpenRouter key is read from the environment only and never appears in the repository, logs or API responses. | `tests/test_api.py`; `git grep` in audit |
+| S11 | A judge's ruling is refused (1 retry, then the run fails) if it shares a run of 12 or more words with an advocate's argument, not counting runs that also appear in the charge sheet. Each agent's binding profile rules (advocate: must admit, must not; judge: main focus, principle, questions, limits) and the rule to label predictions as guesses stand at the head and the foot of its prompt. | `tests/test_copycheck.py`, `tests/test_prompts.py`, `tests/test_workflow.py` |
+| S12 | `POST /api/runs` takes `version` 1 or 2 (default 1); anything else is refused with HTTP 422 before any model call. In version 1 one model plays all 7 participants; in version 2 the 7 participants are played by 7 different models, taken from `models.json`. A version 2 set-up with a missing participant or a repeated model is refused (HTTP 422), and `/api/case` reports why. The prompts, gates and output formats are identical in both versions. Every run records its version and which model played each participant, and the page shows both. | `tests/test_versions.py`, `tests/test_api.py`, `tests/test_workflow.py` |
 
 ## 3. Architectural guidance
 
@@ -79,7 +84,14 @@ docs/              framing, this spec, lessons learned, audit trail, session pla
    judge format; user = charge sheet + the 4 arguments, labelled by advocate and side.
 4. Run status is `complete` only if all 7 outputs are valid; otherwise `failed`.
 5. Malformed output gets 1 retry carrying the validation error. HTTP 429, 502 and 503 get 1 retry after a short pause inside the client; any other provider error, and a timeout, is not retried.
-6. Each request asks for JSON output (`response_format`, switch off with `TRIBUNAL_JSON_MODE=0` for a model that refuses it) and caps the answer at `TRIBUNAL_MAX_TOKENS` (default 1500).
+6. The run's version decides each participant's model (`app/versions.py`, `models.json`): version 1 gives all 7 the
+   model `version_1.model` (or `TRIBUNAL_MODEL` if set); version 2 gives each participant its own entry of `version_2`.
+   One client is made per distinct model. `python -m app.check_models` checks every id against OpenRouter's model list.
+7. Each request asks for JSON output (`response_format`). A provider that refuses it with HTTP 400 is asked once more
+   without it; `TRIBUNAL_JSON_MODE=0` switches it off entirely. Each answer is capped at `TRIBUNAL_MAX_TOKENS`
+   (default 4000: free models may reason before answering, and the cap costs nothing on a free model).
+8. All models in `models.json` are OpenRouter free models (ids ending in `:free`); `python -m app.check_models` fails if
+   any configured model is missing or costs money. Free models are rate-limited per day by OpenRouter.
 
 **Output format.** Agents answer with a single JSON object (keys in §4.2, §4.3). The format is stated at the head
 and at the foot of the system prompt. A response wrapped in a ```json fence is accepted; any other extra text is not.
@@ -137,7 +149,8 @@ Markdown with one `## <Field>` heading per field. Required fields, all non-empty
 
 **User flow.**
 1. The page opens on the case: title, the exact question, and the charge sheet in an editable text area,
-   pre-filled with TRB-JS-001. One primary button: "Convene the tribunal".
+   pre-filled with TRB-JS-001. A choice of version 1 or 2 (version 1 selected), each showing its model(s).
+   One primary button: "Convene the tribunal".
 2. Invalid charge sheet → the page stays, names each missing field next to the text area. Nothing runs.
 3. Valid → the button is disabled and the page shows progress per stage: "Advocates arguing (n of 4)",
    then "Judges deliberating separately (n of 3)". A run takes tens of seconds; the page says so.
@@ -148,9 +161,9 @@ Markdown with one `## <Field>` heading per field. Required fields, all non-empty
 
 **Information hierarchy.** First: the question. Then: the 3 verdicts, each column headed by the judge's name and
 lens, the verdict word, then main principle, reasons, strongest objection, doubt. Then: the 4 arguments.
-Last: run details (model, time, run id).
+Under each participant's name: the model that played it. Last: run details (version, model(s), time, tokens, run id).
 
-**Interaction model.** One text area and one button. No settings, no model picker, no voting, no sorting.
+**Interaction model.** One text area, one choice of version, and one button. No per-participant model picker, no voting, no sorting.
 
 **Feedback.** Slow: a stage indicator, never a blank page. Empty: the default charge sheet is always present.
 Failed: shown as a failure (§S7), in words a stranger understands, never as a blank or a default verdict.
@@ -177,7 +190,7 @@ Failed: shown as a failure (§S7), in words a stranger understands, never as a b
 ## 8. Open decisions (left open on purpose)
 
 - Which model backs the agents (configurable; to be locked only after real runs show which follows the format).
-- Whether advocates and judges use different models.
+- Which 7 models make up version 2 (`models.json`; since v1.5 only free models, so the choice is limited to what OpenRouter offers free, and 4 of the 7 come from NVIDIA's Nemotron family). To be checked with `python -m app.check_models` and real runs. Known confound: if one side's models are stronger, version 2 measures the models as well as the arguments.
 - ~~Deployment host~~ Decided in turn 4: Render free web service (`render.yaml`). Known limit: its disk is wiped on restart, so stored runs last until the next restart or deploy.
 
 ## 9. Revision log
@@ -186,4 +199,7 @@ Failed: shown as a failure (§S7), in words a stranger understands, never as a b
 |---|---|---|---|
 | v1 | 22 Dec 2026 | First version | Checkpoint |
 | v1.1 | 22 Dec 2026 | §3: the 1 retry applies only to malformed output; provider errors and timeouts fail at once | Turn 2: retrying a failing provider only delays a failure the user must see |
+| v1.5 | 26 Dec 2026 | Both versions on OpenRouter free models; JSON-mode fallback on HTTP 400; answer cap 4000; check_models also checks price; `TRIBUNAL_MODEL` no longer set by default | Palak: the Tribunal must run at no cost |
+| v1.4 | 23 Dec 2026 | Goal and S12: two versions (one model for all 7; 7 different models) in the same app; `models.json`; version choice in the interface; removed v1.3's `TRIBUNAL_JUDGE_MODEL` | Teacher's clarification in the updated asset pack ("Two versions"); final deadline moved to 29 Dec 2026, 23:55 |
+| v1.3 | 23 Dec 2026 | S11 (copy check, binding rules at head and foot); separate judge model (replaced in v1.4) | Manual review of real run 7c75673540be: judges B and C copied the defence, C ignored its lens, advocates skipped must-admit points |
 | v1.2 | 22 Dec 2026 | §3: 1 retry after a pause for HTTP 429/502/503; JSON mode; token cap; S9 records token usage; §8 host decided (Render) | Turn 4: 7 concurrent calls can hit a rate limit that clears in seconds; cost per run must be visible (module 9) |

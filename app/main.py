@@ -15,6 +15,7 @@ from app import charge_sheet as cs
 from app.case_loader import load_panel
 from app.llm import LLMClient, LLMError, OpenRouterClient
 from app.storage import Store
+from app.versions import VERSIONS, VersionError, assignment, load_models
 from app.workflow import run_tribunal
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,28 +34,39 @@ def _load_dotenv(path: Path = ROOT / ".env") -> None:
 
 class RunRequest(BaseModel):
     charge_sheet: str
+    version: int = 1
 
 
 def create_app(
-    client_factory: Callable[[], LLMClient] | None = None, db_path: str | None = None
+    client_factory: Callable[[str], LLMClient] | None = None,
+    db_path: str | None = None,
+    models_config: dict | None = None,
 ) -> FastAPI:
+    """client_factory(model_id) -> client; default: OpenRouter. models_config: default models.json."""
     _load_dotenv()
     app = FastAPI(title="The Tribunal")
     panel = load_panel()
     store = Store(db_path or os.environ.get("TRIBUNAL_DB", str(ROOT / "data" / "tribunal.sqlite3")))
     make_client = client_factory or OpenRouterClient.from_env
 
-    async def execute(run_id: str, sheet: str) -> None:
+    def models_for(version: int) -> dict[str, str]:
+        return assignment(panel, version, models_config if models_config is not None else load_models())
+
+    async def execute(run_id: str, sheet: str, version: int) -> None:
         try:
-            client = make_client()
-        except LLMError as exc:
-            store.finish(run_id, "failed", os.environ.get("TRIBUNAL_MODEL", ""), {
-                "status": "failed", "arguments": {}, "verdicts": None, "calls": [],
+            models = models_for(version)
+            by_model = {m: make_client(m) for m in sorted(set(models.values()))}  # 1 client per model
+            clients = {pid: by_model[m] for pid, m in models.items()}
+        except (LLMError, VersionError) as exc:
+            store.finish(run_id, "failed", "", {
+                "status": "failed", "version": version, "arguments": {}, "verdicts": None, "calls": [],
                 "failure": {"stage": "setup", "agent": "-", "reason": str(exc)},
             })
             return
+        first = clients[panel.advocates[0].id]
         result = await run_tribunal(
-            panel, sheet, client, on_progress=lambda stage, done, total: store.progress(run_id, stage, done, total)
+            panel, sheet, first, clients=clients, version=version,
+            on_progress=lambda stage, done, total: store.progress(run_id, stage, done, total),
         )
         store.finish(run_id, result.status, result.model, result.to_dict())
 
@@ -67,16 +79,34 @@ def create_app(
             "charge_sheet": panel.default_charge_sheet,
             "advocates": [{"id": a.id, "name": a.name, "side": a.side} for a in panel.advocates],
             "judges": [{"id": j.id, "name": j.name, "lens": j.lens} for j in panel.judges],
+            "versions": [_version_info(v) for v in VERSIONS],
         }
+
+    def _version_info(version: int) -> dict[str, Any]:
+        info: dict[str, Any] = {
+            "version": version,
+            "label": "One model plays all 7 participants" if version == 1
+            else "A different model for each of the 7 participants",
+        }
+        try:
+            info["models"], info["error"] = models_for(version), None
+        except VersionError as exc:
+            info["models"], info["error"] = None, str(exc)
+        return info
 
     @app.post("/api/runs", status_code=202)
     async def create_run(req: RunRequest, background: BackgroundTasks):
         checked = cs.validate(req.charge_sheet)
-        if not checked.ok:
-            return JSONResponse(status_code=422, content={"errors": checked.errors})
-        run_id = store.create(req.charge_sheet)
-        background.add_task(execute, run_id, req.charge_sheet)
-        return {"id": run_id}
+        errors = list(checked.errors)
+        try:
+            models_for(req.version)
+        except VersionError as exc:
+            errors.append(str(exc))
+        if errors:
+            return JSONResponse(status_code=422, content={"errors": errors})
+        run_id = store.create(req.charge_sheet, req.version)
+        background.add_task(execute, run_id, req.charge_sheet, req.version)
+        return {"id": run_id, "version": req.version}
 
     def _row(run_id: str) -> dict[str, Any]:
         row = store.get(run_id)
@@ -97,13 +127,30 @@ def create_app(
             "stage": row["stage"],
             "done": row["done"],
             "total": row["total"],
+            "version": row["version"],
             "model": row["model"],
+            "models": result.get("models"),
             "seconds": result.get("seconds"),
             "usage": result.get("usage"),
             "failure": result.get("failure"),
             "arguments": result.get("arguments") if complete else None,
             "verdicts": result.get("verdicts") if complete else None,
         }
+
+    @app.get("/api/runs")
+    def list_runs(limit: int = 20) -> list[dict[str, Any]]:
+        """Recent runs, newest first: version, status and each judge's own verdict, side by side (never combined)."""
+        out = []
+        for row in store.recent(max(1, min(limit, 100))):
+            result = row["result"] or {}
+            verdicts = result.get("verdicts") if row["status"] == "complete" else None
+            out.append({
+                "id": row["id"], "created_at": row["created_at"], "version": row["version"],
+                "status": row["status"], "model": row["model"], "seconds": result.get("seconds"),
+                "tokens": (result.get("usage") or {}).get("total_tokens"),
+                "verdicts": {j.name: verdicts[j.id]["verdict"] for j in panel.judges} if verdicts else None,
+            })
+        return out
 
     @app.get("/api/runs/{run_id}/record")
     def get_record(run_id: str) -> dict[str, Any]:

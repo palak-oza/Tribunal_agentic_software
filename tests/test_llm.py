@@ -50,7 +50,7 @@ def test_success_returns_text_and_usage_and_sends_the_right_request():
     assert body["model"] == "test/model"
     assert body["messages"] == [{"role": "system", "content": "system text"}, {"role": "user", "content": "user text"}]
     assert body["response_format"] == {"type": "json_object"}
-    assert body["max_tokens"] == 1500
+    assert body["max_tokens"] == 4000
 
 
 def test_json_mode_can_be_switched_off():
@@ -78,7 +78,7 @@ def test_rate_limit_twice_fails_in_plain_words():
     assert len(seen) == 2
 
 
-@pytest.mark.parametrize("status,words", [(401, "refused the API key"), (402, "no credit"), (500, "HTTP 500"), (400, "HTTP 400")])
+@pytest.mark.parametrize("status,words", [(401, "refused the API key"), (402, "no credit"), (500, "HTTP 500")])
 def test_other_errors_are_not_retried(status, words):
     c, seen = client_with([httpx.Response(status)])
     with pytest.raises(LLMError, match=words):
@@ -131,3 +131,34 @@ def test_from_env_reads_settings(monkeypatch):
     monkeypatch.setenv("TRIBUNAL_JSON_MODE", "0")
     c = OpenRouterClient.from_env()
     assert c.model == "x/y" and c._max_tokens == 900 and c._json_mode is False and c._api_key == KEY
+
+
+def test_from_env_takes_a_model_or_falls_back(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    monkeypatch.setenv("TRIBUNAL_MODEL", "a/default")
+    assert OpenRouterClient.from_env().model == "a/default"
+    assert OpenRouterClient.from_env("b/chosen").model == "b/chosen"
+    monkeypatch.delenv("TRIBUNAL_MODEL")
+    assert OpenRouterClient.from_env().model == "openai/gpt-4o-mini"
+
+
+def test_provider_refusing_json_mode_is_asked_again_without_it():
+    c, seen = client_with([httpx.Response(400), httpx.Response(200, json=ok_body())])
+    assert call(c).text == '{"a": 1}'
+    first, second = (json.loads(r.content) for r in seen)
+    assert "response_format" in first and "response_format" not in second
+    assert {k: v for k, v in first.items() if k != "response_format"} == second
+
+
+def test_400_without_json_mode_is_not_repeated():
+    c, seen = client_with([httpx.Response(400)], json_mode=False)
+    with pytest.raises(LLMError, match="HTTP 400"):
+        call(c)
+    assert len(seen) == 1
+
+
+def test_400_twice_fails_in_plain_words():
+    c, seen = client_with([httpx.Response(400), httpx.Response(400)])
+    with pytest.raises(LLMError, match="HTTP 400"):
+        call(c)
+    assert len(seen) == 2

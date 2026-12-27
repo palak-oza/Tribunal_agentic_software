@@ -19,6 +19,43 @@ async function loadCase() {
   $("case-id").textContent = `Case ${caseInfo.case_id}`;
   $("question").textContent = caseInfo.question;
   $("sheet").value = caseInfo.charge_sheet;
+  renderVersions();
+}
+
+function participantName(id) {
+  const p = [...caseInfo.advocates, ...caseInfo.judges].find((x) => x.id === id);
+  return p ? p.name : id;
+}
+
+function renderVersions() {
+  const box = $("versions");
+  for (const v of caseInfo.versions) {
+    const label = el("label", "version");
+    const input = el("input");
+    input.type = "radio";
+    input.name = "version";
+    input.value = String(v.version);
+    input.checked = v.version === 1;
+    input.disabled = !!v.error;
+    label.append(input, el("strong", "", ` Version ${v.version}: `), el("span", "", v.label));
+    const detail = el("p", "version-models");
+    if (v.error) {
+      detail.textContent = `Not available: ${v.error}`;
+      detail.classList.add("errors");
+    } else {
+      const distinct = [...new Set(Object.values(v.models))];
+      detail.textContent = distinct.length === 1
+        ? `Model: ${distinct[0]}`
+        : Object.entries(v.models).map(([id, m]) => `${participantName(id)}: ${m}`).join(" · ");
+    }
+    label.append(detail);
+    box.append(label);
+  }
+}
+
+function chosenVersion() {
+  const checked = document.querySelector('input[name="version"]:checked');
+  return checked ? Number(checked.value) : 1;
 }
 
 async function convene() {
@@ -29,7 +66,7 @@ async function convene() {
   const res = await fetch("/api/runs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ charge_sheet: $("sheet").value }),
+    body: JSON.stringify({ charge_sheet: $("sheet").value, version: chosenVersion() }),
   });
   if (res.status === 422) {
     const body = await res.json();
@@ -104,7 +141,7 @@ function showProtocol(run) {
   for (const j of caseInfo.judges) {
     const v = run.verdicts[j.id];
     const col = el("article", "verdict");
-    col.append(el("h3", "", `${j.name}`), el("p", "lens", j.lens));
+    col.append(el("h3", "", `${j.name}`), el("p", "lens", j.lens), el("p", "played-by", `played by ${run.models[j.id]}`));
     col.append(el("p", "verdict-word", v.verdict));
     col.append(el("h4", "", "Main principle"), el("p", "", v.main_principle));
     col.append(el("h4", "", "Reasons"), list(v.reasons, "reason", "facts"));
@@ -120,7 +157,8 @@ function showProtocol(run) {
     for (const a of caseInfo.advocates.filter((x) => x.side === side)) {
       const arg = run.arguments[a.id];
       const card = el("article", "argument");
-      card.append(el("h4", "", a.name), el("p", "position", arg.position), list(arg.points, "claim", "facts"));
+      card.append(el("h4", "", a.name), el("p", "played-by", `played by ${run.models[a.id]}`));
+      card.append(el("p", "position", arg.position), list(arg.points, "claim", "facts"));
       card.append(pair("Strongest point against", arg.strongest_point_against, "point", "answer"));
       card.append(el("h4", "", "Doubt"), el("p", "", arg.doubt), el("h4", "", "Closing"), el("p", "closing", arg.closing));
       group.append(card);
@@ -128,7 +166,7 @@ function showProtocol(run) {
     abox.append(group);
   }
   const tokens = run.usage && run.usage.total_tokens ? ` · ${run.usage.total_tokens} tokens` : "";
-  $("run-meta").textContent = `Run ${run.id} · model ${run.model} · ${run.seconds}s${tokens}`;
+  $("run-meta").textContent = `Run ${run.id} · version ${run.version} · ${run.model} · ${run.seconds}s${tokens}`;
   show("protocol");
   $("protocol").scrollIntoView({ behavior: "smooth", block: "start" });
   $("convene").disabled = false;

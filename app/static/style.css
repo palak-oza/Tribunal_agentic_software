@@ -29,3 +29,8 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .answer { font-style: italic; }
 .run-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2rem; }
 @media (max-width: 800px) { .verdicts, .arguments { grid-template-columns: 1fr; } }
+.versions { border: 1px solid var(--line); border-radius: 6px; margin: 0.75rem 0 0; padding: 0.5rem 0.9rem; background: #fff; }
+.versions legend { font-weight: 600; padding: 0 0.3rem; }
+.version { display: block; margin: 0.35rem 0; cursor: pointer; }
+.version-models { margin: 0.1rem 0 0 1.5rem; font-size: 0.82rem; color: var(--muted); }
+.played-by { margin: 0; font-size: 0.8rem; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }

@@ -11,3 +11,7 @@ the agent's work (commits), and verification (what was checked, how, and the res
 | 2 | 22 Dec 2026 | S2, S3, S4, S7 | see turn-02 | pytest: 45 passed; mutation check |
 | 3 | 22 Dec 2026 | S1, S7, S8, S9, S10 | see turn-03 | pytest: 56 passed; screenshots |
 | 4 | 22 Dec 2026 | S7, S9, S10, DoD 6 | see turn-04 | pytest: 79 passed; bad responses fed on purpose; mutation check |
+| 5a | 23 Dec 2026 | S2, S5, S6, S8, S9 (real model) | no code change | real run 7c75673540be: 7/7 valid first try; judges split 1–2; manual review found 5 content faults |
+| 6 | 23 Dec 2026 | S11, S4 (profiles), context review | see turn-06 | pytest: 92 passed; copy check calibrated on run 7c75673540be; mutation check |
+| 7 | 23 Dec 2026 | S12, DoD 7 (two versions), S9 | see turn-07 | pytest: 115 passed; prompts identical across versions; 2 mutation checks; screenshots |
+| 8 | 26 Dec 2026 | S12 on free models, S7 (JSON-mode fallback) | see turn-08 | pytest: 119 passed; mutation check |

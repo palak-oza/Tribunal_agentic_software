@@ -5,10 +5,19 @@ Agents are data, not code: every profile is read from case/<id>/.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 CASES_DIR = Path(__file__).resolve().parent.parent / "case"
+
+
+_SECTION = re.compile(r"^\*\*(.+?)\.\*\*\s*(.*?)(?=^\*\*.+?\.\*\*|\Z)", re.MULTILINE | re.DOTALL)
+
+
+def profile_sections(profile: str) -> dict[str, str]:
+    """Split a profile into its bold-labelled sections, e.g. {"Must admit": "...", "Limits": "..."}."""
+    return {m.group(1).strip(): m.group(2).strip() for m in _SECTION.finditer(profile)}
 
 
 @dataclass(frozen=True)
@@ -18,6 +27,10 @@ class Advocate:
     side: str  # "defence" or "prosecution"
     profile: str
 
+    @property
+    def sections(self) -> dict[str, str]:
+        return profile_sections(self.profile)
+
 
 @dataclass(frozen=True)
 class Judge:
@@ -25,6 +38,10 @@ class Judge:
     name: str
     lens: str
     profile: str
+
+    @property
+    def sections(self) -> dict[str, str]:
+        return profile_sections(self.profile)
 
 
 @dataclass(frozen=True)

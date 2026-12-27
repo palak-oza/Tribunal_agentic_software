@@ -19,6 +19,10 @@
       <p class="hint">Edit the charge sheet if you wish. Keep one <code>## Field</code> heading per field.</p>
       <textarea id="sheet" rows="16" spellcheck="false" aria-describedby="sheet-errors"></textarea>
       <ul id="sheet-errors" class="errors" hidden></ul>
+      <fieldset id="versions" class="versions">
+        <legend>Version</legend>
+        <!-- filled from /api/case: version 1 (one model for all 7) and version 2 (7 different models) -->
+      </fieldset>
       <button id="convene" type="button">Convene the tribunal</button>
       <p class="hint">4 advocates argue, then 3 judges rule, each alone. A run takes about a minute.</p>
     </section>

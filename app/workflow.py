@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from app import prompts
 from app.case_loader import Panel
+from app.copycheck import copied_from
 from app.formats import FormatError, validate_advocate, validate_judge
 from app.llm import LLMClient, LLMError
 
@@ -26,6 +27,7 @@ class AgentCall:
     agent_name: str
     system: str
     user: str
+    model: str = ""
     attempts: list[dict[str, Any]] = field(default_factory=list)
     output: dict[str, Any] | None = None
     error: str | None = None
@@ -39,12 +41,14 @@ class AgentCall:
 @dataclass
 class RunResult:
     status: str  # "complete" or "failed"
-    model: str
+    model: str  # one id in version 1; "7 models" in version 2 (see models)
     arguments: dict[str, dict[str, Any]]
     verdicts: dict[str, dict[str, Any]] | None
     failure: dict[str, str] | None
     calls: list[AgentCall]
     seconds: float
+    version: int = 1
+    models: dict[str, str] = field(default_factory=dict)  # participant id -> model id (S12)
 
     @property
     def usage(self) -> dict[str, int]:
@@ -94,10 +98,47 @@ def _failure(stage: str, call: AgentCall) -> dict[str, str]:
     return {"stage": stage, "agent": call.agent_name, "reason": call.error or "unknown error"}
 
 
+def judge_validator(panel: Panel, charge_sheet: str, arguments: dict[str, dict[str, Any]]):
+    """Format check (S6), then copy check (S11): a judge that repeats an advocate's wording is rejected."""
+    names = {a.id: a.name for a in panel.advocates}
+
+    def validate(raw: str, expected_name: str) -> dict[str, Any]:
+        output = validate_judge(raw, expected_name)
+        copied = copied_from(output, arguments, names, charge_sheet)
+        if copied:
+            raise FormatError(
+                "the ruling repeats the wording of " + "; ".join(copied)
+                + ". Weigh the arguments through your own lens and write your reasons in your own words"
+            )
+        return output
+
+    return validate
+
+
 async def run_tribunal(
-    panel: Panel, charge_sheet: str, client: LLMClient, on_progress: ProgressFn | None = None
+    panel: Panel,
+    charge_sheet: str,
+    client: LLMClient,
+    on_progress: ProgressFn | None = None,
+    clients: dict[str, LLMClient] | None = None,
+    version: int = 1,
 ) -> RunResult:
+    """Run the panel. `clients` maps a participant id to its own client (version 2);
+    a participant without one uses `client` (version 1: one client for all 7)."""
     started = time.perf_counter()
+    clients = clients or {}
+
+    def client_for(pid: str) -> LLMClient:
+        return clients.get(pid, client)
+
+    models = {p.id: client_for(p.id).model for p in (*panel.advocates, *panel.judges)}
+    distinct = sorted(set(models.values()))
+    model = distinct[0] if len(distinct) == 1 else f"{len(distinct)} models"
+
+    def finish(status, arguments, verdicts, failure):
+        return RunResult(status, model, arguments, verdicts, failure, calls,
+                         round(time.perf_counter() - started, 2), version, models)
+
     progress = on_progress or (lambda stage, done, total: None)
     calls: list[AgentCall] = []
 
@@ -105,13 +146,13 @@ async def run_tribunal(
     adv_calls = []
     for adv in panel.advocates:
         system, user = prompts.advocate_prompt(panel, adv, charge_sheet)
-        adv_calls.append(AgentCall("advocate", adv.id, adv.name, system, user))
+        adv_calls.append(AgentCall("advocate", adv.id, adv.name, system, user, models[adv.id]))
     progress("advocates", 0, len(adv_calls))
     done = 0
 
     async def tracked(call, validate, stage, total):
         nonlocal done
-        result = await _call_agent(client, call, validate)
+        result = await _call_agent(client_for(call.agent_id), call, validate)
         done += 1
         progress(stage, done, total)
         return result
@@ -120,24 +161,22 @@ async def run_tribunal(
     calls.extend(adv_calls)
     failed = next((c for c in adv_calls if not c.ok), None)
     if failed:
-        return RunResult("failed", client.model, {}, None, _failure("advocates", failed), calls,
-                         round(time.perf_counter() - started, 2))
+        return finish("failed", {}, None, _failure("advocates", failed))
     arguments = {c.agent_id: c.output for c in adv_calls}
 
     # Stage 2: judges, each alone, with all 4 arguments and never another ruling.
     judge_calls = []
     for judge in panel.judges:
         system, user = prompts.judge_prompt(panel, judge, charge_sheet, arguments)
-        judge_calls.append(AgentCall("judge", judge.id, judge.name, system, user))
+        judge_calls.append(AgentCall("judge", judge.id, judge.name, system, user, models[judge.id]))
     done = 0
     progress("judges", 0, len(judge_calls))
-    await asyncio.gather(*(tracked(c, validate_judge, "judges", len(judge_calls)) for c in judge_calls))
+    validate = judge_validator(panel, charge_sheet, arguments)
+    await asyncio.gather(*(tracked(c, validate, "judges", len(judge_calls)) for c in judge_calls))
     calls.extend(judge_calls)
     failed = next((c for c in judge_calls if not c.ok), None)
     if failed:
         # No partial verdicts: a run with a missing judge shows no verdicts at all.
-        return RunResult("failed", client.model, arguments, None, _failure("judges", failed), calls,
-                         round(time.perf_counter() - started, 2))
+        return finish("failed", arguments, None, _failure("judges", failed))
     verdicts = {c.agent_id: c.output for c in judge_calls}
-    return RunResult("complete", client.model, arguments, verdicts, None, calls,
-                     round(time.perf_counter() - started, 2))
+    return finish("complete", arguments, verdicts, None)

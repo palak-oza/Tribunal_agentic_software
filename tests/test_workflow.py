@@ -157,3 +157,66 @@ def test_run_records_token_usage_per_attempt_and_in_total(panel):
     result = run(panel, client)
     assert result.usage["total_tokens"] == 8 * 150  # 7 calls + 1 retry
     assert all("usage" in a for c in result.calls for a in c.attempts)
+
+
+# ---- S11: copy check as part of the judge gate (turn 6)
+
+def _copying_judge(name, panel):
+    import json
+    from tests.conftest import advocate_json
+    copied = json.loads(advocate_json("Jon Snow"))["closing"]  # 40 words of the fake advocate's closing
+    obj = json.loads(judge_json(name))
+    obj["main_principle"] = "As the defence says, " + copied
+    return json.dumps(obj)
+
+
+def test_copying_judge_is_retried_with_the_reason(panel):
+    client = FakeClient({"Judge B": [_copying_judge("Judge B", panel), judge_json("Judge B")]})
+    result = run(panel, client)
+    assert result.status == "complete"
+    call = next(c for c in result.calls if c.agent_name == "Judge B")
+    assert len(call.attempts) == 2
+    assert "repeats the wording of Jon Snow" in call.attempts[0]["error"]
+    assert "own words" in call.attempts[1]["user"]
+
+
+def test_judge_copying_twice_fails_the_run(panel):
+    bad = _copying_judge("Judge C", panel)
+    result = run(panel, FakeClient({"Judge C": [bad, bad]}))
+    assert result.status == "failed" and result.verdicts is None
+    assert result.failure["agent"] == "Judge C" and "Jon Snow" in result.failure["reason"]
+
+
+def test_version_2_each_participant_is_called_on_its_own_client(panel):
+    ids = [p.id for p in (*panel.advocates, *panel.judges)]
+    clients = {}
+    for pid in ids:
+        clients[pid] = FakeClient()
+        clients[pid].model = f"fake/{pid}"
+    result = asyncio.run(run_tribunal(panel, panel.default_charge_sheet, clients[ids[0]], clients=clients, version=2))
+    assert result.status == "complete" and result.version == 2
+    assert result.models == {pid: f"fake/{pid}" for pid in ids}
+    assert result.model == "7 models"
+    names = {p.id: p.name for p in (*panel.advocates, *panel.judges)}
+    for pid in ids:
+        assert [s["name"] for s in clients[pid].sent] == [names[pid]]
+    assert all(c.model == f"fake/{c.agent_id}" for c in result.calls)
+
+
+def test_version_1_one_client_plays_all_7(panel):
+    client = FakeClient()
+    result = run(panel, client)
+    assert result.version == 1 and result.model == "fake/scripted"
+    assert set(result.models.values()) == {"fake/scripted"} and len(result.models) == 7
+    assert len(client.sent) == 7
+
+
+def test_prompts_are_identical_in_both_versions(panel):
+    """Everything but the model stays the same (asset pack, "Two versions")."""
+    one = FakeClient()
+    asyncio.run(run_tribunal(panel, panel.default_charge_sheet, one, version=1))
+    clients = {p.id: FakeClient() for p in (*panel.advocates, *panel.judges)}
+    asyncio.run(run_tribunal(panel, panel.default_charge_sheet, FakeClient(), clients=clients, version=2))
+    v1 = {s["name"]: (s["system"], s["user"]) for s in one.sent}
+    v2 = {s["name"]: (s["system"], s["user"]) for c in clients.values() for s in c.sent}
+    assert v1 == v2
