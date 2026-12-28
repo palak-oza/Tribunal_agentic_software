@@ -51,7 +51,7 @@ def test_success_returns_text_and_usage_and_sends_the_right_request():
     assert body["messages"] == [{"role": "system", "content": "system text"}, {"role": "user", "content": "user text"}]
     assert body["response_format"] == {"type": "json_object"}
     assert body["max_tokens"] == 16000
-    assert body["reasoning"] == {"effort": "low", "exclude": True}
+    assert "reasoning" not in body  # default since turn 14: leave thinking to the model
 
 
 def test_json_mode_can_be_switched_off():
@@ -193,7 +193,7 @@ def test_from_env_takes_a_model_or_falls_back(monkeypatch):
 
 
 def test_provider_refusing_json_mode_is_asked_again_without_it():
-    c, seen = client_with([httpx.Response(400), httpx.Response(200, json=ok_body())])
+    c, seen = client_with([httpx.Response(400), httpx.Response(200, json=ok_body())], reasoning="low")
     assert call(c).text == '{"a": 1}'
     first, second = (json.loads(r.content) for r in seen)
     assert "response_format" in first and "reasoning" in first
@@ -215,10 +215,10 @@ def test_400_twice_fails_in_plain_words():
     assert len(seen) == 2
 
 
-def test_reasoning_setting_can_be_left_to_the_model():
-    c, seen = client_with([httpx.Response(200, json=ok_body())], reasoning="default")
+def test_low_reasoning_can_still_be_asked_for_thinking_models():
+    c, seen = client_with([httpx.Response(200, json=ok_body())], reasoning="low")
     call(c)
-    assert "reasoning" not in json.loads(seen[0].content)
+    assert json.loads(seen[0].content)["reasoning"] == {"effort": "low", "exclude": True}
 
 
 def test_empty_answer_says_why_the_model_stopped():
@@ -243,6 +243,6 @@ def test_from_env_reads_reasoning_and_new_defaults(monkeypatch):
     for var in ("TRIBUNAL_TIMEOUT", "TRIBUNAL_MAX_TOKENS", "TRIBUNAL_REASONING"):
         monkeypatch.delenv(var, raising=False)
     c = OpenRouterClient.from_env("m")
-    assert (c._timeout, c._max_tokens, c._reasoning) == (180.0, 16000, "low")
-    monkeypatch.setenv("TRIBUNAL_REASONING", "default")
-    assert OpenRouterClient.from_env("m")._reasoning == "default"
+    assert (c._timeout, c._max_tokens, c._reasoning) == (180.0, 16000, "default")
+    monkeypatch.setenv("TRIBUNAL_REASONING", "low")
+    assert OpenRouterClient.from_env("m")._reasoning == "low"

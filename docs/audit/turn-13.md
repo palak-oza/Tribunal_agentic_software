@@ -43,6 +43,10 @@ files without naming an encoding; Windows defaulted to cp1252 and could not deco
 tests now names UTF-8 (the app's own reads already did); the suite was re-run under a non-UTF-8 locale → 137 passed.
 Lesson #14.
 
+Second finding on Palak's laptop: after extracting turn 13, the page showed the new layout's "Past runs" box but
+an empty list and no courtroom. The browser had kept the old `app.js` in its cache. Fixed: the page and every file
+under `/static/` are now served with `Cache-Control: no-cache`, so a browser always checks for a newer copy (test added).
+
 ## Not yet verified
 - The deployed app on a real host, with a real run.
 - The Hugging Face upload route (instructions written from the platform's documented flow, not tried here).

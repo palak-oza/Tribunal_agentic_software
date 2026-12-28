@@ -12,9 +12,9 @@ It comes in **2 versions** in the same app. You pick one for each run:
 | 2 | Each of the 7 participants is played by a different LLM |
 
 Everything else (charge sheet, profiles, sequence, output formats, checks) is the same in both. The models are set in
-`models.json`; each run records which model played whom. **All models are free OpenRouter models** (ids ending in
-`:free`), so runs cost nothing; OpenRouter limits how many free requests an account may make per day, and a run makes
-7 requests.
+`models.json`; each run records which model played whom. The models are normal, cheap OpenRouter models: version 1
+uses openai/gpt-4o-mini for all 7; version 2 uses 7 models from 7 companies. A run costs a fraction of a US cent to a
+few cents and takes well under a minute.
 
 Course project for *Agentic Software Engineering* (Plaksha University, MSAI 2026/27), built by directing a coding agent.
 Which agent did each turn, and how each was verified, is recorded in `docs/audit/`.
@@ -43,14 +43,14 @@ uvicorn app.main:app --reload
 Open http://127.0.0.1:8000, choose version 1 or 2, and press **Convene the tribunal**. The run plays out in an
 illustrated courtroom; the side panel holds the full record of every answer. A run makes 7 model calls.
 
-Before running, check that every model still exists on OpenRouter and is still free (no key needed):
+Before running, check that every model still exists on OpenRouter, and see its price (no key needed):
 
 ```bash
 python -m app.check_models
 ```
 
 Settings (in `.env`): `OPENROUTER_API_KEY` (required), `TRIBUNAL_MODEL` (any OpenRouter model id, default
-replaces version 1's model from `models.json`; leave it unset to stay free), `TRIBUNAL_TIMEOUT` (seconds per call, default 180), `TRIBUNAL_MAX_TOKENS` (default 16000), `TRIBUNAL_REASONING` (default low),
+replaces version 1's model from `models.json`), `TRIBUNAL_TIMEOUT` (seconds per call, default 180), `TRIBUNAL_MAX_TOKENS` (default 16000), `TRIBUNAL_REASONING` (default low),
 `TRIBUNAL_JSON_MODE` (default 1), `TRIBUNAL_DB` (SQLite path, default `data/tribunal.sqlite3`).
 
 ## Deploy (free)
@@ -102,5 +102,5 @@ The tests never call the network; they use a scripted fake model that records ev
 ## Status
 
 Checkpoint (22 Dec 2026): specification, context file and the first build turns (validators, workflow, API and
-interface). Turn 4: hardened against real provider failures, token usage recorded, deploy config. Turn 5a: first real run. Turn 6: agents held to their profiles; judges that copy an advocate are refused. Turn 7: two versions (one model, or 7 different models). Turn 8: all models free; 119 tests passing.
+interface). Turn 4: hardened against real provider failures, token usage recorded, deploy config. Turn 5a: first real run. Turn 6: agents held to their profiles; judges that copy an advocate are refused. Turn 7: two versions (one model, or 7 different models). Turns 8–13: free models, rate-limit handling, run log, courtroom interface, free hosting. Turn 14: normal paid models (free ones were too slow or rate-limited); 138 tests passing.
 Next: real runs of both versions, deploy, final verification (final: Tue 29 Dec 2026, 23:55).

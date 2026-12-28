@@ -1,15 +1,15 @@
 {
-  "_note": "Models for the two versions of the Tribunal (SPEC S12). Version 1: one model plays all 7 participants. Version 2: a different model for each participant; all 7 must differ. All are OpenRouter FREE models (ids ending in :free), chosen from OpenRouter's free-models collection page on 26 Dec 2026; z-ai/glm-5.3:free removed on 27 Dec 2026 (rate-limited upstream). Free models change often: check with  python -m app.check_models",
+  "_note": "Models for the two versions of the Tribunal (SPEC S12). Version 1: one model plays all 7 participants. Version 2: a different model for each participant; all 7 must differ. Since 28 Dec 2026 (turn 14) these are normal, non-reasoning paid OpenRouter models: the free models were too slow (version 1) or rate-limited upstream (version 2). Check the ids and prices with:  python -m app.check_models",
   "version_1": {
-    "model": "nvidia/nemotron-3.5-super-vl:free"
+    "model": "openai/gpt-4o-mini"
   },
   "version_2": {
-    "jon_snow": "nvidia/nemotron-3.5-super-vl:free",
-    "tyrion_lannister": "google/gemma-4-26b-a4b-it:free",
-    "daenerys_targaryen": "nvidia/nemotron-3.5-lightning:free",
-    "grey_worm": "recursive/flint-v1.1:free",
-    "judge_a": "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "judge_b": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-    "judge_c": "particle-ai/particle-1:free"
+    "jon_snow": "openai/gpt-4o-mini",
+    "tyrion_lannister": "anthropic/claude-haiku-5.5",
+    "daenerys_targaryen": "google/gemini-2.5-flash-lite",
+    "grey_worm": "meta-llama/llama-3.3-70b-instruct",
+    "judge_a": "mistralai/mistral-small-3.1-24b-instruct",
+    "judge_b": "qwen/qwen-2.5-72b-instruct",
+    "judge_c": "deepseek/deepseek-chat"
   }
 }

@@ -2,7 +2,8 @@
 
 The app is one small web server (`uvicorn app.main:app`). Everything a host needs is in the repository:
 `Dockerfile` (any Docker host), `render.yaml` (Render), `Procfile` (Railway, Koyeb and other buildpack hosts).
-The OpenRouter key is never in the repository: each host asks for it as a secret.
+The OpenRouter key is never in the repository: each host asks for it as a secret. The models are cheap paid models
+(since turn 14), so the key's OpenRouter account needs some credit; a run costs a fraction of a cent to a few cents.
 
 Before deploying, on your laptop: `python -m app.check_models` should show no PROBLEM.
 
@@ -17,7 +18,11 @@ Before deploying, on your laptop: `python -m app.check_models` should show no PR
 Render's free plan sleeps after about 15 minutes without visits (the first visit then takes up to a minute) and wipes
 stored runs on restart. While a run is on screen the page keeps the service awake.
 
-## Option B — Hugging Face Spaces (free, upload in the browser)
+## Option B — Hugging Face Spaces (upload in the browser)
+
+Note (28 Dec 2026): a 2026 survey of free tiers reports that Hugging Face made Docker Spaces a paid feature, so check
+the current plan before choosing this option. Render (Option A) is the free option used for the submitted app.
+
 
 1. Sign in at huggingface.co → **New Space**: name `tribunal`, **SDK: Docker** → **Blank**, hardware
    **CPU basic (free)**, **Public** → **Create Space**.
@@ -36,5 +41,6 @@ listens on `$PORT` (default 7860), keeps runs in `/tmp`, and answers `GET /healt
 
 - Runs are kept in `/tmp` on every host and disappear when the host restarts. Export them from your laptop runs with
   `python -m app.export_runs`; the deployed app's runs can be read at `<address>/api/runs`.
-- Every model is free (`:free`), so a run costs nothing; OpenRouter limits free requests per day.
+- To change the key on Render: the service → **Environment** → `OPENROUTER_API_KEY` → **Edit** → **Save changes**
+  (Render restarts the app with the new key).
 - To change a model: edit `models.json`, run `python -m app.check_models`, commit and push again.

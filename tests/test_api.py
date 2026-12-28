@@ -283,3 +283,9 @@ def test_hosting_files_are_present_and_keep_the_key_out():
     assert ".env" in (root / ".dockerignore").read_text(encoding="utf-8").split()
     assert "--port $PORT" in (root / "Procfile").read_text(encoding="utf-8")
     assert "sdk: docker" in (root / "deploy" / "huggingface-space-README.md").read_text(encoding="utf-8")
+
+
+def test_page_and_scripts_are_never_served_stale():
+    c, _ = make()
+    for path in ("/", "/static/app.js", "/static/court.js", "/static/style.css"):
+        assert c.get(path).headers.get("cache-control") == "no-cache", path

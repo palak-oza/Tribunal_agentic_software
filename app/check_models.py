@@ -3,9 +3,9 @@
 Run:  python -m app.check_models          check the models in models.json and the settings in .env
       python -m app.check_models --free   list every free text model, marked THINKING or NORMAL
 It reads OpenRouter's public model list (no key needed, no cost) and prints each
-participant's model as FOUND or MISSING, and FREE or PAID. Exit code 1 if any is
-missing, costs money, or a version breaks its rule, so it can also act as a gate
-before deployment.
+participant's model as FOUND or MISSING, with its price per million tokens (FREE for
+free models). Exit code 1 if any is missing or a version breaks its rule, so it can
+also act as a gate before deployment. (Until turn 14 a paid model also failed.)
 """
 from __future__ import annotations
 
@@ -27,12 +27,23 @@ def _is_free(model: dict) -> bool:
         return False
 
 
-def available_models(transport: httpx.BaseTransport | None = None) -> dict[str, bool]:
-    """{model id: is free} for every model on OpenRouter's public list."""
+def _price(model: dict) -> str:
+    """'FREE', or '$in / $out per 1M tokens' from OpenRouter's per-token prices."""
+    if _is_free(model):
+        return "FREE"
+    pricing = model.get("pricing") or {}
+    try:
+        return f"${float(pricing.get('prompt', 0)) * 1e6:.2f} in / ${float(pricing.get('completion', 0)) * 1e6:.2f} out per 1M"
+    except (TypeError, ValueError):
+        return "price unknown"
+
+
+def available_models(transport: httpx.BaseTransport | None = None) -> dict[str, str]:
+    """{model id: price label} for every model on OpenRouter's public list."""
     with httpx.Client(timeout=30, transport=transport) as client:
         resp = client.get(MODELS_URL)
     resp.raise_for_status()
-    return {m["id"]: _is_free(m) for m in resp.json().get("data", []) if isinstance(m, dict) and "id" in m}
+    return {m["id"]: _price(m) for m in resp.json().get("data", []) if isinstance(m, dict) and "id" in m}
 
 
 def check(config: dict | None = None, transport: httpx.BaseTransport | None = None) -> tuple[bool, list[str]]:
@@ -53,10 +64,9 @@ def check(config: dict | None = None, transport: httpx.BaseTransport | None = No
         lines.append(f"Version {version}:")
         for pid, model in models.items():
             found = model in known
-            free = found and known[model]
-            ok = ok and found and free
-            price = "FREE" if free else ("PAID" if found else "-")
-            lines.append(f"  {names[pid]:<20} {model:<52} {'FOUND' if found else 'MISSING':<8} {price}")
+            ok = ok and found
+            price = known.get(model, "-")
+            lines.append(f"  {names[pid]:<20} {model:<45} {'FOUND' if found else 'MISSING':<8} {price}")
     return ok, lines
 
 
@@ -111,8 +121,12 @@ def check_settings(env: dict[str, str]) -> tuple[bool, list[str]]:
             ok = False
         else:
             lines.append(f"  ok       {name}={value}")
-    if env.get("TRIBUNAL_REASONING", "low").strip().lower() not in ("low", "medium", "high", "default", ""):
+    reasoning = env.get("TRIBUNAL_REASONING", "default").strip().lower()
+    if reasoning not in ("low", "medium", "high", "default", ""):
         lines.append(f"  PROBLEM  TRIBUNAL_REASONING={env['TRIBUNAL_REASONING']} must be low, medium, high or default")
+        ok = False
+    elif reasoning in ("low", "medium", "high"):
+        lines.append(f"  PROBLEM  TRIBUNAL_REASONING={reasoning} switches thinking on for normal models; set default or remove the line")
         ok = False
     return ok, lines
 
@@ -130,11 +144,11 @@ def main() -> int:
     _load_dotenv()
     ok, lines = check()
     print("\n".join(lines))
-    print("All models found, all free." if ok else "Fix models.json before running these versions (a model is missing or costs money).")
+    print("All models found." if ok else "Fix models.json before running these versions (a model is missing).")
     settings_ok, settings = check_settings(dict(os.environ))
     print("\n".join(settings))
-    print("If a run fails with HTTP 404 'No endpoints found matching your data policy', allow free-model providers in"
-          " OpenRouter: Settings > Privacy.")
+    print("If a run fails with HTTP 402, the OpenRouter account needs credit; with HTTP 404 'No endpoints found matching"
+          " your data policy', check OpenRouter: Settings > Privacy.")
     return 0 if ok and settings_ok else 1
 
 

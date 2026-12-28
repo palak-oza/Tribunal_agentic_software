@@ -34,8 +34,9 @@ each of the 7. Everything else is identical in both versions.
   `docs/audit/runs/`. Real-run manual reviews: `turn-05-real-run.md`.
 - Prompts are built only in `app/prompts.py`; binding profile rules go at the head and the foot (lesson #4).
 - Model access only through `app/llm.py`. Which model plays whom: `models.json` (read by `app/versions.py`).
-  Every model must be an OpenRouter free model (`:free`): Palak requires runs to cost nothing. After any change to
-  `models.json`, run `python -m app.check_models` (fails on a missing or paid model).
+  Since turn 14 the models are normal paid models (Palak's credit; free models were too slow or rate-limited).
+  After any change to `models.json`, run `python -m app.check_models` (fails on a missing model, shows prices)
+  and record the change and its reason in the audit.
 - Deployment steps: `docs/deploy.md`.
 
 ## Standards and processes

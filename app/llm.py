@@ -88,7 +88,7 @@ class OpenRouterClient:
         model: str,
         timeout: float = 180.0,
         max_tokens: int = 16000,
-        reasoning: str = "low",
+        reasoning: str = "default",
         json_mode: bool = True,
         retry_pause: float | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -115,7 +115,7 @@ class OpenRouterClient:
             model=model,
             timeout=float(os.environ.get("TRIBUNAL_TIMEOUT", "180")),
             max_tokens=int(os.environ.get("TRIBUNAL_MAX_TOKENS", "16000")),
-            reasoning=os.environ.get("TRIBUNAL_REASONING", "low").strip().lower() or "low",
+            reasoning=os.environ.get("TRIBUNAL_REASONING", "default").strip().lower() or "default",
             json_mode=_env_flag("TRIBUNAL_JSON_MODE", "1"),
         )
 

@@ -93,19 +93,23 @@ def test_check_models_reports_a_broken_version_and_a_failed_list(monkeypatch):
     assert not ok and "Could not read" in lines[0]
 
 
-def test_check_models_fails_on_a_paid_model(monkeypatch):
+def test_check_models_shows_the_price_of_a_paid_model(monkeypatch):
+    """Since turn 14 a paid model is allowed: it is shown with its price, and only a missing model fails."""
     monkeypatch.delenv("TRIBUNAL_MODEL", raising=False)
     ok, lines = check(config(), transport(["m/one", *[f"m/{p}" for p in IDS]], paid={"m/judge_c"}))
-    assert not ok
-    assert [l for l in lines if l.rstrip().endswith("PAID")] == [next(l for l in lines if "m/judge_c" in l)]
+    assert ok
+    line = next(l for l in lines if "m/judge_c" in l)
+    assert "FOUND" in line and "$0.20 in / $0.40 out per 1M" in line
 
 
-def test_repository_models_are_all_marked_free(panel, monkeypatch):
-    """The committed models.json uses only OpenRouter :free ids (Palak: no cost)."""
+def test_repository_models_follow_both_versions_rules(panel, monkeypatch):
+    """Version 1: one model for all 7. Version 2: 7 different models, here from 7 different companies."""
     monkeypatch.delenv("TRIBUNAL_MODEL", raising=False)
     repo = load_models()
-    for version in (1, 2):
-        assert all(m.endswith(":free") for m in assignment(panel, version, repo).values())
+    assert len(set(assignment(panel, 1, repo).values())) == 1
+    v2 = assignment(panel, 2, repo).values()
+    assert len(set(v2)) == 7
+    assert len({m.split("/")[0] for m in v2}) == 7
 
 
 def test_free_list_marks_thinking_models():
@@ -136,5 +140,6 @@ def test_settings_check_passes_good_and_default_values():
     from app.check_models import check_settings
     assert check_settings({"OPENROUTER_API_KEY": "k"})[0]
     assert check_settings({"OPENROUTER_API_KEY": "k", "TRIBUNAL_MAX_TOKENS": "16000", "TRIBUNAL_TIMEOUT": "180",
-                           "TRIBUNAL_REASONING": "low"})[0]
+                           "TRIBUNAL_REASONING": "default"})[0]
+    assert not check_settings({"OPENROUTER_API_KEY": "k", "TRIBUNAL_REASONING": "low"})[0]
     assert not check_settings({})[0]  # no key

@@ -45,6 +45,15 @@ def create_app(
     """client_factory(model_id) -> client; default: OpenRouter. models_config: default models.json."""
     _load_dotenv()
     app = FastAPI(title="The Tribunal")
+
+    @app.middleware("http")
+    async def always_fresh(request, call_next):
+        """The page and its scripts change with each turn: browsers must check for a newer copy every time,
+        or an updated page runs with an old cached app.js (found 27 Dec 2026, turn 13)."""
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
     panel = load_panel()
     store = Store(db_path or os.environ.get("TRIBUNAL_DB", str(ROOT / "data" / "tribunal.sqlite3")))
     make_client = client_factory or OpenRouterClient.from_env
