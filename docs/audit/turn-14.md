@@ -50,6 +50,11 @@ Also: the default reasoning setting moved from "low" to "default" (leave thinkin
 the free thinking models, but on Claude and Gemini a reasoning setting switches thinking on, which is slower and
 costs more. `check_models` now flags a reasoning setting other than default. Spec v1.11 updated.
 
+## Runs of the deployed app reach the audit trail
+Render keeps runs in `/tmp`, wiped on every restart, so runs made on the live app were not in the repository.
+`python -m app.export_runs --from <address>` now reads every finished run from the deployed app's API and writes
+`docs/audit/runs/runs-log-deployed.md` plus one JSON record per run (test added; 139 tests).
+
 ## Not yet verified
 - `python -m app.check_models` on Palak's laptop (are all 7 ids still on OpenRouter?).
 - A complete real run of each version, locally and on Render, then `python -m app.export_runs`.

@@ -1,7 +1,8 @@
 """Write every stored run into the repository's audit trail (SPEC S9).
 
-Run:  python -m app.export_runs
-Reads the local database (TRIBUNAL_DB, default data/tribunal.sqlite3) and writes
+Run:  python -m app.export_runs                       runs stored on this computer
+      python -m app.export_runs --from <app address>  runs stored by the deployed app (e.g. on Render)
+Reads the runs and writes
   docs/audit/runs/runs-log.md      one row per run, newest first
   docs/audit/runs/run-<id>.json    the full record of each run
 It writes nothing if any record contains text that looks like an API key (S10).
@@ -59,7 +60,35 @@ def log_rows(rows: list[dict], judge_names: dict[str, str]) -> list[str]:
     return lines
 
 
-def export(store: Store, out: Path = OUT) -> int:
+def rows_from_app(base_url: str, transport=None) -> list[dict]:
+    """Full records of every finished run held by a running Tribunal (its public API)."""
+    import httpx
+    base = base_url.rstrip("/")
+    with httpx.Client(timeout=60, transport=transport, follow_redirects=True) as client:
+        listing = client.get(f"{base}/api/runs", params={"limit": 100})
+        listing.raise_for_status()
+        rows = []
+        for item in listing.json():
+            if item.get("status") == "running":
+                continue
+            rec = client.get(f"{base}/api/runs/{item['id']}/record")
+            rec.raise_for_status()
+            row = rec.json()
+            row["source"] = base
+            rows.append(row)
+    return rows
+
+
+class _Rows:
+    """Adapter so export() takes rows from the deployed app like rows from the local database."""
+    def __init__(self, rows):
+        self._rows = rows
+
+    def recent(self, limit):
+        return self._rows[:limit]
+
+
+def export(store, out: Path = OUT, log_name: str = "runs-log.md", title: str = "Run log") -> int:
     panel = load_panel()
     judge_names = {j.id: j.name for j in panel.judges}
     rows = [r for r in store.recent(100000) if r["status"] != "running"]
@@ -72,20 +101,26 @@ def export(store: Store, out: Path = OUT) -> int:
         (out / f"run-{rid}.json").write_text(text + "\n", encoding="utf-8")
     complete = sum(r["status"] == "complete" for r in rows)
     header = [
-        "# Run log",
+        f"# {title}",
         "",
-        "Every run of the Tribunal kept in the local database, written by `python -m app.export_runs`.",
+        "Every run of the Tribunal kept by the app, written by `python -m app.export_runs`.",
         "Each run's full record (charge sheet, every prompt, raw answer, error, tokens and timing) is in its JSON file.",
         "The verdicts column lists each judge's own verdict; the Tribunal never combines them.",
         "",
         f"{len(rows)} runs: {complete} complete, {len(rows) - complete} failed.",
         "",
     ]
-    (out / "runs-log.md").write_text("\n".join(header + log_rows(rows, judge_names)) + "\n", encoding="utf-8")
+    (out / log_name).write_text("\n".join(header + log_rows(rows, judge_names)) + "\n", encoding="utf-8")
     return len(rows)
 
 
 def main() -> int:
+    args = sys.argv[1:]
+    if "--from" in args:
+        url = args[args.index("--from") + 1]
+        n = export(_Rows(rows_from_app(url)), log_name="runs-log-deployed.md", title=f"Run log of the deployed app ({url})")
+        print(f"Wrote {n} runs from {url} to {OUT.relative_to(ROOT)} (runs-log-deployed.md and one JSON file per run).")
+        return 0
     from app.main import ROOT as APP_ROOT, _load_dotenv
     _load_dotenv()
     db = os.environ.get("TRIBUNAL_DB", str(APP_ROOT / "data" / "tribunal.sqlite3"))

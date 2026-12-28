@@ -42,3 +42,25 @@ def test_export_refuses_when_a_record_holds_a_key(tmp_path):
     with pytest.raises(SystemExit, match="looks like an API key"):
         export(store, tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_runs_can_be_exported_from_a_deployed_app(tmp_path):
+    """--from <address>: the deployed app's runs (wiped when it restarts) reach the audit trail too."""
+    import httpx
+    from app.export_runs import _Rows, rows_from_app
+    record = {"id": "r1", "created_at": "2026-12-28T12:50:00+00:00", "version": 2, "status": "complete",
+              "model": "7 models", "result": {"seconds": 21.5, "usage": {"total_tokens": 24000},
+                                              "verdicts": {"judge_a": {"verdict": "JUSTIFIED"}}}}
+
+    def handler(request):
+        if request.url.path == "/api/runs":
+            return httpx.Response(200, json=[{"id": "r1", "status": "complete"}, {"id": "r2", "status": "running"}])
+        assert request.url.path == "/api/runs/r1/record"
+        return httpx.Response(200, json=record)
+
+    rows = rows_from_app("https://example.test/", transport=httpx.MockTransport(handler))
+    assert [r["id"] for r in rows] == ["r1"] and rows[0]["source"] == "https://example.test"
+    assert export(_Rows(rows), tmp_path, log_name="runs-log-deployed.md", title="Deployed") == 1
+    log = (tmp_path / "runs-log-deployed.md").read_text(encoding="utf-8")
+    assert "# Deployed" in log and "| 2 | complete |" in log and "Judge A: JUSTIFIED" in log
+    assert (tmp_path / "run-r1.json").exists()

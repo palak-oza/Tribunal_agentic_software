@@ -66,6 +66,8 @@ python -m app.export_runs
 
 Writes `docs/audit/runs/runs-log.md` (one row per run: version, status, models, time, tokens, each judge's verdict,
 the reason of any failure) and one full JSON record per run. Run it after each session of runs, then commit.
+Runs made on the deployed app are kept only until it restarts; save them with
+`python -m app.export_runs --from https://tribunal-rda8.onrender.com` (writes `runs-log-deployed.md`).
 
 ## Run the tests
 
