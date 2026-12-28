@@ -23,3 +23,4 @@ the agent's work (commits), and verification (what was checked, how, and the res
 | 12 | 27 Dec 2026 | S9 (all runs in the audit trail) | see turn-12 | pytest: 135 passed |
 | 13 | 27 Dec 2026 | §6 courtroom interface; free hosting | see turn-13 | pytest: 137 passed; screenshots |
 | 14 | 28 Dec 2026 | S12 on normal paid models | see turn-14 | pytest: 138 passed |
+| 15 | 28 Dec 2026 | S5, S6, S7 (strict JSON answers) | see turn-15 | pytest: 145 passed; mutation check |

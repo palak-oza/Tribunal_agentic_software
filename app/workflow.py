@@ -15,7 +15,7 @@ from typing import Any, Callable
 from app import prompts
 from app.case_loader import Panel
 from app.copycheck import copied_from
-from app.formats import FormatError, validate_advocate, validate_judge
+from app.formats import ADVOCATE_SCHEMA, JUDGE_SCHEMA, FormatError, validate_advocate, validate_judge
 from app.llm import LLMClient, LLMError
 
 MAX_ATTEMPTS = 2  # the first call plus 1 format retry (SPEC §3)
@@ -76,7 +76,7 @@ async def _call_agent(
     user = call.user
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            completion = await client.complete(call.system, user)
+            completion = await client.complete(call.system, user, ADVOCATE_SCHEMA if call.role == "advocate" else JUDGE_SCHEMA)
         except LLMError as exc:
             call.attempts.append({"n": attempt, "user": user, "raw": None, "usage": {}, "error": str(exc)})
             call.error = str(exc)
@@ -89,7 +89,9 @@ async def _call_agent(
             break
         except FormatError as exc:
             call.attempts.append({"n": attempt, "user": user, "raw": raw, "usage": completion.usage, "error": str(exc)})
-            call.error = f"Malformed output: {exc}"
+            stopped = completion.finish_reason
+            why = f" (the model stopped with '{stopped}')" if stopped and stopped != "stop" else ""
+            call.error = f"Malformed output: {exc}{why}"
             user = prompts.retry_message(call.user, raw, str(exc))
     call.seconds = round(time.perf_counter() - started, 2)
     return call

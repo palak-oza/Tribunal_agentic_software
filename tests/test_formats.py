@@ -93,3 +93,13 @@ def test_judge_missing_part_fails(key):
 def test_non_json_fails():
     with pytest.raises(FormatError, match="JSON"):
         validate_judge("Verdict: JUSTIFIED", "Judge A")
+
+
+
+def test_schemas_describe_exactly_what_the_validators_accept():
+    from app.formats import ADVOCATE_SCHEMA, JUDGE_SCHEMA
+    adv = validate_advocate(advocate_json("Jon Snow"), "Jon Snow")
+    judge = validate_judge(judge_json("Judge A"), "Judge A")
+    assert set(ADVOCATE_SCHEMA["required"]) == set(adv) and set(JUDGE_SCHEMA["required"]) == set(judge)
+    assert ADVOCATE_SCHEMA["additionalProperties"] is False and JUDGE_SCHEMA["additionalProperties"] is False
+    assert set(JUDGE_SCHEMA["properties"]["reasons"]["items"]["required"]) == set(judge["reasons"][0])

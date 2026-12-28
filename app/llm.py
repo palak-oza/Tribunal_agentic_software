@@ -29,52 +29,13 @@ class LLMError(RuntimeError):
 class Completion:
     text: str
     usage: dict[str, int] = field(default_factory=dict)  # prompt_tokens, completion_tokens, total_tokens
+    finish_reason: str | None = None  # "stop" for a normal end; "length" when the answer ran out of tokens
 
 
 class LLMClient(Protocol):
     model: str
 
-    @staticmethod
-    def _pause_for(resp: httpx.Response, default: float) -> float:
-        try:
-            asked = float(resp.headers.get("retry-after", ""))
-        except ValueError:
-            return default
-        return min(max(asked, 0.0), MAX_PAUSE)
-
-    def _reason(self, resp: httpx.Response) -> str:
-        """OpenRouter's own short error reason, if any, with any key removed (S10)."""
-        try:
-            error = resp.json().get("error") or {}
-        except (ValueError, AttributeError):
-            return ""
-        if not isinstance(error, dict):
-            return ""
-        parts = [error.get("message")]
-        meta = error.get("metadata")
-        if isinstance(meta, dict):
-            parts += [meta.get("provider_name"), meta.get("raw")]
-        text = " · ".join(str(p) for p in parts if isinstance(p, (str, int, float)) and str(p).strip())
-        if not text:
-            return ""
-        text = _KEY_LIKE.sub("[key removed]", text.replace(self._api_key, "[key removed]"))
-        text = " ".join(text.split())
-        return f" — OpenRouter says: {text[:200]}"
-
-    def _why_empty(self, choice: dict, usage: dict) -> str:
-        reason = choice.get("finish_reason") or choice.get("native_finish_reason")
-        tokens = usage.get("completion_tokens")
-        parts = []
-        if reason:
-            parts.append(f"it stopped with '{reason}'")
-        if isinstance(tokens, (int, float)):
-            parts.append(f"after {int(tokens)} tokens")
-        hint = ""
-        if reason == "length":
-            hint = "; it used its whole budget, most likely on hidden reasoning (raise TRIBUNAL_MAX_TOKENS or change the model)"
-        return f" ({' '.join(parts)}{hint})" if parts else ""
-
-    async def complete(self, system: str, user: str) -> Completion: ...
+    async def complete(self, system: str, user: str, schema: dict | None = None) -> Completion: ...
 
 
 def _env_flag(name: str, default: str) -> bool:
@@ -119,14 +80,18 @@ class OpenRouterClient:
             json_mode=_env_flag("TRIBUNAL_JSON_MODE", "1"),
         )
 
-    def _payload(self, system: str, user: str) -> dict:
+    def _payload(self, system: str, user: str, schema: dict | None = None) -> dict:
         payload = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0.7,
             "max_tokens": self._max_tokens,
         }
-        if self._json_mode:
+        if self._json_mode and schema:
+            # structured output: the provider is held to the exact shape (SPEC v1.12)
+            payload["response_format"] = {"type": "json_schema",
+                                          "json_schema": {"name": schema.get("title", "answer"), "strict": True, "schema": schema}}
+        elif self._json_mode:
             payload["response_format"] = {"type": "json_object"}
         if self._reasoning in ("low", "medium", "high"):
             # reasoning models spend the answer budget on hidden thinking; keep it short and out of the answer
@@ -183,8 +148,8 @@ class OpenRouterClient:
             hint = "; it used its whole budget, most likely on hidden reasoning (raise TRIBUNAL_MAX_TOKENS or change the model)"
         return f" ({' '.join(parts)}{hint})" if parts else ""
 
-    async def complete(self, system: str, user: str) -> Completion:
-        payload = self._payload(system, user)
+    async def complete(self, system: str, user: str, schema: dict | None = None) -> Completion:
+        payload = self._payload(system, user, schema)
         resp = await self._post(payload)
         if resp.status_code == 400 and (OPTIONAL_PARAMS & payload.keys()):
             # some (often free) providers refuse JSON mode or reasoning settings; ask once more without them
@@ -220,4 +185,5 @@ class OpenRouterClient:
             raise LLMError("The model returned an empty answer" + self._why_empty(choice, raw_usage))
         usage = {k: int(raw_usage[k]) for k in ("prompt_tokens", "completion_tokens", "total_tokens")
                  if isinstance(raw_usage.get(k), (int, float))}
-        return Completion(text=content, usage=usage)
+        reason = choice.get("finish_reason") or choice.get("native_finish_reason")
+        return Completion(text=content, usage=usage, finish_reason=reason if isinstance(reason, str) else None)

@@ -103,3 +103,30 @@ def validate_judge(raw: str, expected_name: str) -> dict[str, Any]:
         "strongest_objection": _pair(obj, "strongest_objection", "objection", "answer"),
         "doubt": _text(obj, "doubt"),
     }
+
+
+def _obj(props: dict) -> dict:
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+_TEXT = {"type": "string"}
+
+# The shapes the validators above check, as JSON schemas for providers that support structured output (SPEC v1.12).
+# Counts (exactly 3 points, at least 2 reasons, closing <= 120 words) stay with the validators.
+ADVOCATE_SCHEMA = dict(_obj({
+    "advocate": _TEXT,
+    "position": _TEXT,
+    "points": {"type": "array", "items": _obj({"claim": _TEXT, "facts": _TEXT})},
+    "strongest_point_against": _obj({"point": _TEXT, "answer": _TEXT}),
+    "doubt": _TEXT,
+    "closing": _TEXT,
+}), title="advocate_answer")
+
+JUDGE_SCHEMA = dict(_obj({
+    "judge": _TEXT,
+    "verdict": {"type": "string", "enum": list(VERDICTS)},
+    "main_principle": _TEXT,
+    "reasons": {"type": "array", "items": _obj({"reason": _TEXT, "facts": _TEXT})},
+    "strongest_objection": _obj({"objection": _TEXT, "answer": _TEXT}),
+    "doubt": _TEXT,
+}), title="judge_answer")

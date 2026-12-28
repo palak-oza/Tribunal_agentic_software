@@ -26,9 +26,9 @@ class FakeClient:
         assert m, "every system prompt must name its agent"
         return m.group(1), m.group(2)
 
-    async def complete(self, system: str, user: str) -> str:
+    async def complete(self, system: str, user: str, schema=None):
         role, name = self._agent_name(system)
-        self.sent.append({"role": role, "name": name, "system": system, "user": user})
+        self.sent.append({"role": role, "name": name, "system": system, "user": user, "schema": schema})
         self.active += 1
         self.max_active = max(self.max_active, self.active)
         try:
@@ -41,6 +41,8 @@ class FakeClient:
             item = queue.pop(0)
             if isinstance(item, Exception):
                 raise item
+            if isinstance(item, Completion):
+                return item
             return Completion(item, {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150})
         text = advocate_json(name) if role == "advocate" else judge_json(name, "NOT JUSTIFIED" if name == "Judge B" else "JUSTIFIED")
         return Completion(text, {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150})

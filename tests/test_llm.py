@@ -246,3 +246,26 @@ def test_from_env_reads_reasoning_and_new_defaults(monkeypatch):
     assert (c._timeout, c._max_tokens, c._reasoning) == (180.0, 16000, "default")
     monkeypatch.setenv("TRIBUNAL_REASONING", "low")
     assert OpenRouterClient.from_env("m")._reasoning == "low"
+
+
+def test_a_schema_asks_for_strict_structured_output():
+    from app.formats import JUDGE_SCHEMA
+    c, seen = client_with([httpx.Response(200, json=ok_body())])
+    asyncio.run(c.complete("s", "u", JUDGE_SCHEMA))
+    rf = json.loads(seen[0].content)["response_format"]
+    assert rf["type"] == "json_schema" and rf["json_schema"]["strict"] is True
+    assert rf["json_schema"]["name"] == "judge_answer" and rf["json_schema"]["schema"]["properties"]["verdict"]["enum"] == ["JUSTIFIED", "NOT JUSTIFIED"]
+
+
+def test_a_provider_refusing_the_schema_is_asked_again_without_it():
+    from app.formats import ADVOCATE_SCHEMA
+    c, seen = client_with([httpx.Response(400), httpx.Response(200, json=ok_body())])
+    asyncio.run(c.complete("s", "u", ADVOCATE_SCHEMA))
+    assert "response_format" in json.loads(seen[0].content) and "response_format" not in json.loads(seen[1].content)
+
+
+def test_finish_reason_is_kept():
+    body = ok_body()
+    body["choices"][0]["finish_reason"] = "length"
+    c, _ = client_with([httpx.Response(200, json=body)])
+    assert call(c).finish_reason == "length"

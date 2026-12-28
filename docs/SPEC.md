@@ -1,6 +1,6 @@
 # The Tribunal — Specification v1
 
-Case TRB-JS-001 · version 1.11 · 28 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (Claude, directed by Palak; see `docs/audit/`)
+Case TRB-JS-001 · version 1.12 · 28 Dec 2026 · owner: Palak Oza (decides) · builder: coding agent (Claude, directed by Palak; see `docs/audit/`)
 
 This specification is a hypothesis. It is revised after every build turn; each revision is listed in
 §9 and explained in `docs/audit/`. Framing: `docs/framing.md`. Case material: `case/TRB-JS-001/`.
@@ -90,11 +90,14 @@ docs/              framing, this spec, lessons learned, audit trail, session pla
 6. The run's version decides each participant's model (`app/versions.py`, `models.json`): version 1 gives all 7 the
    model `version_1.model` (or `TRIBUNAL_MODEL` if set); version 2 gives each participant its own entry of `version_2`.
    One client is made per distinct model. `python -m app.check_models` checks every id against OpenRouter's model list.
-7. Each request asks for JSON output (`response_format`); since v1.11 it leaves thinking to the model
+7. Each request asks for JSON output: since v1.12 a strict JSON schema of its role's answer (`response_format:
+   json_schema`, from `app/formats.py`), so providers that support structured output must return that shape; it leaves
+   thinking to the model since v1.11
    (`TRIBUNAL_REASONING=default`; `low` asks a thinking model for low, hidden reasoning). A provider that refuses either with HTTP 400 is asked once more without both;
    `TRIBUNAL_JSON_MODE=0` switches JSON mode off. Each answer is capped at `TRIBUNAL_MAX_TOKENS` (default 16000:
    reasoning models spend part of the budget thinking, and the cap costs nothing on a free model); timeout 180 s.
-   An empty answer is a failure that says why the model stopped and after how many tokens.
+   An empty answer is a failure that says why the model stopped and after how many tokens; a malformed answer says
+   why the model stopped when it was not a normal stop.
 8. Since v1.11 the models are normal (non-reasoning) paid OpenRouter models: version 1 openai/gpt-4o-mini; version 2
    seven models from seven companies. `python -m app.check_models` fails if a configured model is missing and shows
    each model's price. (v1.5–v1.10 used free models; see the audit of turns 8–13 for why they were dropped.)
@@ -213,6 +216,7 @@ Failed: shown as a failure (§S7), in words a stranger understands, never as a b
 |---|---|---|---|
 | v1 | 22 Dec 2026 | First version | Checkpoint |
 | v1.1 | 22 Dec 2026 | §3: the 1 retry applies only to malformed output; provider errors and timeouts fail at once | Turn 2: retrying a failing provider only delays a failure the user must see |
+| v1.12 | 28 Dec 2026 | Strict JSON schema per role; finish reason in malformed-answer errors | A version 2 run failed on Judge A (Mistral Small 3.1): unterminated JSON twice |
 | v1.11 | 28 Dec 2026 | Both versions on normal paid models; check_models shows prices and fails only on a missing model | Free models: version 1 took 6.7 min; version 2 never completed (Gemma rate-limited upstream); Palak has $5 of credit |
 | v1.10 | 27 Dec 2026 | §6: illustrated, animated courtroom; speech bubbles with summaries; red verdict stamps; full-record side panel; past runs. Free hosting files (Dockerfile, Procfile, Hugging Face Space header) | Palak: a courtroom drama that makes a run readable; host it for free |
 | v1.9 | 27 Dec 2026 | S9: every run exported into `docs/audit/runs/` | Palak: the audit trail must hold all runs, not only those quoted in turn notes |

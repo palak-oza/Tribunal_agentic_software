@@ -243,3 +243,22 @@ def test_prompts_are_identical_in_both_versions(panel):
     v1 = {s["name"]: (s["system"], s["user"]) for s in one.sent}
     v2 = {s["name"]: (s["system"], s["user"]) for c in clients.values() for s in c.sent}
     assert v1 == v2
+
+
+
+# ---- turn 15: schemas sent per role; why a malformed answer broke off
+
+def test_each_call_sends_its_roles_schema(panel):
+    from app.formats import ADVOCATE_SCHEMA, JUDGE_SCHEMA
+    client = FakeClient()
+    run(panel, client)
+    assert all(s["schema"] is ADVOCATE_SCHEMA for s in client.sent if s["role"] == "advocate")
+    assert all(s["schema"] is JUDGE_SCHEMA for s in client.sent if s["role"] == "judge")
+
+
+def test_a_cut_off_answer_says_why(panel):
+    from app.llm import Completion
+    cut = Completion('{"judge": "Judge A", "verdict": "JUSTIFIED", "main_principle": "One person should nev', {}, "length")
+    result = run(panel, FakeClient({"Judge A": [cut, cut]}))
+    assert result.status == "failed"
+    assert "Unterminated string" in result.failure["reason"] and "(the model stopped with 'length')" in result.failure["reason"]
